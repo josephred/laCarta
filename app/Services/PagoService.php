@@ -63,14 +63,15 @@ class PagoService
         });
     }
 
-    /** Cobro manual en efectivo por el staff. */
+    /** Cobro manual en efectivo por el staff: solo lo que falta por pagar. */
     public function efectivo(Cuenta $cuenta): Pago
     {
         return DB::transaction(function () use ($cuenta) {
+            $pagado = (int) $cuenta->pagos()->where('estado', 'aprobado')->sum('monto');
             $pago = Pago::create([
                 'cuenta_id' => $cuenta->id,
                 'metodo' => 'efectivo',
-                'monto' => $cuenta->total,
+                'monto' => max(0, $cuenta->total - $pagado),
                 'moneda' => $cuenta->moneda,
                 'estado' => 'aprobado',
             ]);

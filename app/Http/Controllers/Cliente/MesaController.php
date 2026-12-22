@@ -51,7 +51,7 @@ class MesaController extends Controller
         // Si el cliente envía un token de sesión previo, intentamos retomarla para no duplicar cuentas (especialmente vital en Takeaway).
         if ($tokenPrevio = ($request->header('X-Sesion-Mesa') ?: $request->query('sesion'))) {
             $sesion = SesionMesa::with('cuenta')->where('token', $tokenPrevio)->first();
-            if ($sesion && $sesion->estaVigente() && $sesion->cuenta->mesa_id === $mesa->id && $sesion->cuenta->estado === 'abierta') {
+            if ($sesion && $sesion->estaVigente() && $sesion->cuenta->mesa_id === $mesa->id && $sesion->cuenta->estaAbierta()) {
                 $cuenta = $sesion->cuenta;
             } else {
                 $sesion = null;

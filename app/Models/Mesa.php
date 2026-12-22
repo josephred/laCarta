@@ -40,8 +40,9 @@ class Mesa extends Model
         return $this->llamadas()->where('estado', 'pendiente');
     }
 
+    /** Cuenta en curso, también mientras espera el pago (`solicita_pago`). */
     public function cuentaAbierta(): HasOne
     {
-        return $this->hasOne(Cuenta::class)->where('estado', 'abierta');
+        return $this->hasOne(Cuenta::class)->whereIn('estado', Cuenta::EN_CURSO)->latest('id');
     }
 }

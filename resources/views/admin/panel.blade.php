@@ -65,8 +65,8 @@ function vistaLogin(){
     <main class="lc-auth"><form class="lc-auth__in" onsubmit="login(event)">
         <h1 class="lc-auth__logo">lacarta</h1>
         <p class="lc-auth__sub">Entra al panel de tu restaurante.</p>
-        <div class="lc-field"><label class="lc-label" for="email">Email</label><input id="email" type="email" class="lc-input" autocomplete="username" required value="admin@laparrilla.cl"></div>
-        <div class="lc-field"><label class="lc-label" for="pass">Contraseña</label><input id="pass" type="password" class="lc-input" autocomplete="current-password" required value="secret123"></div>
+        <div class="lc-field"><label class="lc-label" for="email">Email</label><input id="email" type="email" class="lc-input" autocomplete="username" required></div>
+        <div class="lc-field"><label class="lc-label" for="pass">Contraseña</label><input id="pass" type="password" class="lc-input" autocomplete="current-password" required></div>
         <p id="err" class="lc-error" role="alert"></p>
         <button class="lc-btn lc-btn--lg lc-btn--block" type="submit" id="btnEntrar">Entrar</button>
         <p class="lc-auth__alt">¿Tu restaurante aún no está en lacarta? <button type="button" class="lc-linkbtn" onclick="vistaRegistro()">Crear cuenta</button></p>
@@ -287,8 +287,9 @@ async function verCuenta(mesaId){
     const menor=(t,v)=>`<div class="lc-total lc-total--menor"><span>${t}</span><span>${fmt(v)}</span></div>`;
     modal(`${esc(nombre)} · ${esc(c.codigo)}`, llamadas+pedidos+`
       <div class="lc-bloque">${menor('Subtotal',c.subtotal)}${menor('IVA incluido',c.impuestos)}${c.propina?menor('Propina',c.propina):''}
-        <div class="lc-total"><span>Total</span><span>${fmt(c.total)}</span></div></div>`,
-      `<button type="button" class="lc-btn lc-btn--danger" onclick="ocupado(this,()=>cerrar(${c.id}))">Cerrar cuenta</button>
+        <div class="lc-total"><span>Total</span><span>${fmt(c.total)}</span></div>
+        ${c.pagado>0?menor('Pagado',c.pagado)+`<div class="lc-total"><span>Falta pagar</span><span>${fmt(c.saldo_pendiente)}</span></div>`:''}</div>`,
+      `<button type="button" class="lc-btn lc-btn--danger" data-k="cerrar" data-mesa="${esc(nombre)}" onclick="cerrar(${c.id},${c.saldo_pendiente},this)">Cerrar cuenta</button>
        <button type="button" class="lc-btn lc-grow" onclick="ocupado(this,()=>cobrar(${c.id}))">Cobrar en efectivo</button>`);
 }
 const refrescarSala=()=> tab==='mismesas' ? refrescarMisMesas() : refrescarMesas();
@@ -298,7 +299,11 @@ async function atenderLlamada(id,mesaId){
 async function estadoPedido(id,estado,mesaId){ try{ await api('/pedidos/'+id,{method:'PATCH',body:JSON.stringify({estado})}); }catch(e){ fallo(e); } verCuenta(mesaId); }
 async function kds(id,estado,mesaId){ try{ await api('/items-pedido/'+id,{method:'PATCH',body:JSON.stringify({estado_cocina:estado})}); }catch(e){ fallo(e); } verCuenta(mesaId); }
 async function cobrar(id){ try{ await api('/cuentas/'+id+'/cobrar-efectivo',{method:'POST'}); cerrarModal(); toast('Cuenta cobrada'); refrescarSala(); }catch(e){ fallo(e); } }
-async function cerrar(id){ try{ await api('/cuentas/'+id+'/cerrar',{method:'POST'}); cerrarModal(); toast('Cuenta cerrada'); refrescarSala(); }catch(e){ fallo(e); } }
+async function cerrar(id,saldo,btn){
+    const texto=saldo>0 ? `Faltan ${fmt(saldo)} por pagar. La mesa quedará libre y ese cobro no se registrará.` : 'La mesa quedará libre.';
+    if(!await dialogo({titulo:`¿Cerrar la cuenta de ${btn.dataset.mesa}?`, texto, accion:'Cerrar cuenta', peligro:true})) return;
+    await ocupado(btn, async()=>{ try{ await api('/cuentas/'+id+'/cerrar',{method:'POST'}); cerrarModal(); toast('Cuenta cerrada'); refrescarSala(); }catch(e){ fallo(e); } });
+}
 
 /* ---------- Carta ---------- */
 let cartaCats=[], cartaItems=[];
@@ -385,6 +390,12 @@ function editorItem(id){
     renderEditor();
 }
 const etiquetasDiet=()=>perfil.restaurante?.config?.dietary_tags||[];
+// Las del restaurante más las que el plato ya traía sin estar configuradas (p. ej. gluten): guardar no las borra.
+function etiquetasDelPlato(it){
+    const conf=etiquetasDiet(), ids=conf.map(t=>t.id);
+    it._propias??=(it.alergenos||[]).filter(a=>!ids.includes(a));
+    return [...conf, ...it._propias.map(a=>({id:a, icon:'', label:a.charAt(0).toUpperCase()+a.slice(1)}))];
+}
 function capturarCampos(){
     const it=window._edit;
     it.categoria_id=+$('ed_cat').value;
@@ -393,15 +404,15 @@ function capturarCampos(){
     it.descripcion=$('ed_desc').value;
     it.descripcion_detallada=$('ed_det').value;
     it.disponible=$('ed_disp').checked;
-    it.alergenos=etiquetasDiet().filter(t=>$('ed_tag_'+t.id)?.checked).map(t=>t.id);
+    it.alergenos=[...document.querySelectorAll('[name=ed_tag]:checked')].map(c=>c.value);
 
-    const nom=$('ed_tr_en_nom')?.value, desc=$('ed_tr_en_desc')?.value;
-    if(nom||desc){
-        if(!it.traducciones) it.traducciones={};
-        if(!it.traducciones.en) it.traducciones.en={};
-        if(nom) it.traducciones.en.nombre=nom;
-        if(desc) it.traducciones.en.descripcion=desc;
-    }else if(it.traducciones?.en) delete it.traducciones.en;
+    // Un campo en inglés vacío se quita (la carta vuelve al español); el resto de traducciones se conserva.
+    const tr={...(it.traducciones||{})}, en={...(tr.en||{})};
+    for(const [campo,id] of [['nombre','ed_tr_en_nom'],['descripcion','ed_tr_en_desc']]){
+        const v=$(id).value.trim(); if(v) en[campo]=v; else delete en[campo];
+    }
+    if(Object.keys(en).length) tr.en=en; else delete tr.en;
+    it.traducciones=Object.keys(tr).length?tr:null;
 }
 function renderEditor(){
     const it=window._edit;
@@ -415,7 +426,7 @@ function renderEditor(){
       <div class="lc-field"><label class="lc-label" for="ed_det">Descripción al abrir el plato</label><textarea id="ed_det" class="lc-input" rows="4" placeholder="Ingredientes, origen, maridaje">${esc(it.descripcion_detallada||'')}</textarea></div>
       <label class="lc-check lc-mt"><input type="checkbox" id="ed_disp" ${it.disponible?'checked':''}> Disponible para pedir</label>
       <div class="lc-bloque" role="group" aria-labelledby="ed_l_tags"><h3 class="lc-label" id="ed_l_tags">Etiquetas dietéticas y alérgenos</h3>
-        ${etiquetasDiet().map(t=>`<label class="lc-check"><input type="checkbox" id="ed_tag_${esc(t.id)}" ${(it.alergenos||[]).includes(t.id)?'checked':''}> <span>${esc(t.icon)} ${esc(t.label)}</span></label>`).join('')||'<p class="lc-muted">Créalas en la pestaña Sectores.</p>'}</div>
+        ${etiquetasDelPlato(it).map(t=>`<label class="lc-check"><input type="checkbox" name="ed_tag" value="${esc(t.id)}" ${(it.alergenos||[]).includes(t.id)?'checked':''}> <span>${esc(t.icon)} ${esc(t.label)}</span></label>`).join('')||'<p class="lc-muted">Créalas en la pestaña Sectores.</p>'}</div>
       <div class="lc-bloque">${campo('ed_tr_en_nom','Nombre en inglés',it.traducciones?.en?.nombre)}${campo('ed_tr_en_desc','Descripción en inglés',it.traducciones?.en?.descripcion)}</div>
       ${it.nuevo?'<p class="lc-muted lc-bloque">Guarda el plato para poder agregarle fotos.</p>':renderImagenes(it)}
       <p id="ed_err" class="lc-error" role="alert"></p>`,
@@ -434,7 +445,8 @@ async function guardarItem(){
     capturarCampos();
     const it=window._edit;
     if(!it.nombre.trim()){ $('ed_err').textContent='Escribe el nombre del plato.'; $('ed_nom').focus(); return; }
-    const payload={categoria_id:it.categoria_id,nombre:it.nombre,precio:it.precio,descripcion:it.descripcion,descripcion_detallada:it.descripcion_detallada,disponible:it.disponible};
+    const payload={categoria_id:it.categoria_id,nombre:it.nombre,precio:it.precio,descripcion:it.descripcion,descripcion_detallada:it.descripcion_detallada,disponible:it.disponible,
+        alergenos:it.alergenos,traducciones:it.traducciones};
     try{
         const d=it.nuevo
             ? await api('/menu-items',{method:'POST',body:JSON.stringify(payload)})
@@ -537,6 +549,8 @@ async function nuevaMesa(){
     }catch(e){ if($('nm_err')&&cajon.abierta()) $('nm_err').textContent=e.message; else fallo(e); }
 }
 async function regenQr(id){
+    const m=cacheMesasAdmin.find(x=>x.id===id); if(!m) return;
+    if(!await dialogo({titulo:`¿Regenerar el QR de ${m.nombre}?`, texto:'El QR impreso dejará de funcionar. Tendrás que imprimir el nuevo y reemplazarlo.', accion:'Regenerar QR', peligro:true})) return;
     try{ await api('/mesas-admin/'+id+'/regenerar-qr',{method:'POST'}); toast('QR nuevo. Imprime y reemplaza el anterior.'); await vMesas(); }catch(e){ fallo(e); }
 }
 async function eliminarMesa(id){

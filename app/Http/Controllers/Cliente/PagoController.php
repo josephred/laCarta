@@ -4,13 +4,17 @@ namespace App\Http\Controllers\Cliente;
 
 use App\Http\Controllers\Controller;
 use App\Models\SesionMesa;
+use App\Services\CuentaService;
 use App\Services\PagoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PagoController extends Controller
 {
-    public function __construct(protected PagoService $pagos) {}
+    public function __construct(
+        protected PagoService $pagos,
+        protected CuentaService $cuentas,
+    ) {}
 
     /** Inicia el checkout hospedado y devuelve la URL de pago (§11). */
     public function store(Request $request): JsonResponse
@@ -30,9 +34,7 @@ class PagoController extends Controller
 
         // Si el cliente envía una propina sugerida, la aplicamos a la cuenta total
         if (isset($data['propina'])) {
-            $cuenta->update(['propina' => $data['propina']]);
-            // Recalcular total: total = subtotal + impuestos + propina - descuento
-            $cuenta->update(['total' => $cuenta->subtotal + $cuenta->impuestos + $data['propina'] - $cuenta->descuento]);
+            $cuenta = $this->cuentas->aplicarPropina($cuenta, $data['propina']);
         }
 
         $saldoPendiente = $cuenta->total - $cuenta->pagos()->where('estado', 'aprobado')->sum('monto');

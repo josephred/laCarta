@@ -109,6 +109,7 @@ class MenuItemController extends Controller
             'disponible' => $i->disponible,
             'stock' => $i->stock,
             'alergenos' => $i->alergenos ?? [],
+            'traducciones' => $i->traducciones ?: null,
             'imagenes' => $i->imagenes->map(fn (MenuItemImagen $m) => ['id' => $m->id, 'url' => $m->url])->values(),
         ];
     }

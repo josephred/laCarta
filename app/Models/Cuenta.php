@@ -11,6 +11,9 @@ class Cuenta extends Model
 {
     use BelongsToTenant;
 
+    /** Estados en los que la mesa sigue ocupada y se puede pedir o pagar. */
+    public const EN_CURSO = ['abierta', 'solicita_pago'];
+
     protected $table = 'cuentas';
 
     protected $fillable = [
@@ -51,6 +54,6 @@ class Cuenta extends Model
 
     public function estaAbierta(): bool
     {
-        return in_array($this->estado, ['abierta', 'solicita_pago'], true);
+        return in_array($this->estado, self::EN_CURSO, true);
     }
 }

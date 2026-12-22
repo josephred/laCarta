@@ -17,12 +17,13 @@ class CuentaService
 {
     public function __construct(protected EventoService $eventos) {}
 
-    /** Devuelve la cuenta abierta de la mesa o crea una nueva (transacción con lock). */
+    /** Devuelve la cuenta en curso de la mesa (aunque ya haya pedido pagar) o crea una nueva (transacción con lock). */
     public function obtenerOAbrir(Mesa $mesa, Tenant $tenant): Cuenta
     {
         return DB::transaction(function () use ($mesa, $tenant) {
             $abierta = Cuenta::where('mesa_id', $mesa->id)
-                ->where('estado', 'abierta')
+                ->whereIn('estado', Cuenta::EN_CURSO)
+                ->latest('id')
                 ->lockForUpdate()
                 ->first();
 
@@ -59,6 +60,17 @@ class CuentaService
         ]);
 
         return $cuenta;
+    }
+
+    /** Cambia la propina y recalcula el total con la misma regla que el resto (IVA ya incluido). */
+    public function aplicarPropina(Cuenta $cuenta, int $propina): Cuenta
+    {
+        return DB::transaction(function () use ($cuenta, $propina) {
+            $c = Cuenta::whereKey($cuenta->id)->lockForUpdate()->first();
+            $c->update(['propina' => $propina]);
+
+            return $this->recalcular($c);
+        });
     }
 
     public function solicitarPago(Cuenta $cuenta, int $propina = 0): Cuenta

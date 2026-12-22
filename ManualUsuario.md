@@ -107,7 +107,7 @@ Este perfil opera la dinámica diaria del local. Sus accesos están divididos se
 3. Haz clic en **Crear Mesa**. Asigna un nombre (ej: "Mesa 1"), capacidad y asóciala a un sector.
 4. Al guardarla, el sistema generará automáticamente un código QR único (basado en un UUID v4 seguro). 
 5. Haz clic en **Descargar QR** para imprimirlo y colocarlo en el soporte de mesa correspondiente.
-6. *(Medida de Seguridad)* Si en algún momento sospechas que un cliente se llevó una foto del QR y está ordenando desde fuera del local, puedes ir a la mesa en el panel y presionar **Regenerar QR**. El código anterior quedará inmediatamente inservible y se generará uno nuevo que deberás volver a imprimir.
+6. *(Medida de Seguridad)* Si en algún momento sospechas que un cliente se llevó una foto del QR y está ordenando desde fuera del local, puedes ir a la mesa en el panel y presionar **Regenerar QR** y confirmar. El código anterior quedará inmediatamente inservible y se generará uno nuevo que deberás volver a imprimir.
 
 #### C. Gestionar Personal y Asignar Garzones
 1. Dirígete a **Configuración > Usuarios** y crea las cuentas para tus empleados seleccionando el rol `staff`.
@@ -139,7 +139,7 @@ Este perfil opera la dinámica diaria del local. Sus accesos están divididos se
    * Selecciona **Cobrar Efectivo/POS**.
    * Confirma el monto y el sistema marcará automáticamente la cuenta como `pagada`.
 2. Una vez confirmado el pago (ya sea manual por tu parte, o automático porque el cliente pagó con Mercado Pago y el sistema recibió el webhook aprobatorio):
-   * Presiona el botón **Cerrar Cuenta y Liberar Mesa**.
+   * Presiona el botón **Cerrar cuenta** y confirma. Si falta algo por pagar, el aviso te muestra el monto.
    * La mesa volverá a aparecer como **Libre**, lista para recibir nuevos comensales, invalidando todos los tokens de sesión de los clientes anteriores por seguridad.
 
 ---
