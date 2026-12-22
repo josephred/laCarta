@@ -12,6 +12,9 @@
             <h1 class="lc-auth__logo">Pago simulado</h1>
             <p class="lc-auth__sub">Entorno de desarrollo (sandbox). Pago {{ $pago->id }}, {{ $pago->metodo === 'webpay' ? 'Webpay' : 'Mercado Pago' }}.</p>
             <button class="lc-btn lc-btn--lg lc-btn--block" id="btn" style="margin-top:0" onclick="confirmar()">Simular pago aprobado</button>
+            @if ($pago->metodo === 'webpay')
+                <a class="lc-btn lc-btn--lg lc-btn--block lc-btn--ghost" href="/webpay/callback?TBK_TOKEN=SANDBOX-WEBPAY-{{ $pago->id }}">Simular pago anulado</a>
+            @endif
             <p id="msg" class="lc-mt" role="status"></p>
         </div>
     </main>

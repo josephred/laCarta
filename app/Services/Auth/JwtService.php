@@ -23,7 +23,8 @@ class JwtService
             : $key;
     }
 
-    public function emitir(Usuario $usuario): array
+    /** $tenantId: local en el que se trabaja; por defecto, el propio del usuario. */
+    public function emitir(Usuario $usuario, ?int $tenantId = null): array
     {
         $now = time();
         $ttl = (int) config('lacarta.jwt_ttl_min') * 60;
@@ -31,7 +32,7 @@ class JwtService
         $token = JWT::encode([
             'iss' => config('app.url'),
             'sub' => $usuario->id,
-            'tid' => $usuario->tenant_id,
+            'tid' => $tenantId ?? $usuario->tenant_id,
             'rol' => $usuario->rol,
             'iat' => $now,
             'exp' => $now + $ttl,

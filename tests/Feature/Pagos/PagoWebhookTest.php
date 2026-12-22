@@ -3,7 +3,7 @@
 namespace Tests\Feature\Pagos;
 
 use App\Models\Pago;
-use App\Services\Pagos\PasarelaPago;
+use App\Services\Pagos\MercadoPagoGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\FakePasarelaPago;
 use Tests\Support\TenantTestHelpers;
@@ -47,7 +47,7 @@ class PagoWebhookTest extends TestCase
 
     public function test_webhook_rechazado_no_marca_la_cuenta_pagada_y_permite_reintentar(): void
     {
-        $this->app->bind(PasarelaPago::class, fn () => new FakePasarelaPago('rechazado'));
+        $this->app->bind(MercadoPagoGateway::class, fn () => new FakePasarelaPago('rechazado'));
 
         ['mesa' => $mesa, 'item' => $item] = $this->crearEscenario();
         $apertura = $this->abrirMesa($mesa);

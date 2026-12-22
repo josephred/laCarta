@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuthAdminJwt;
 use App\Http\Middleware\AuthSesionMesa;
+use App\Http\Middleware\EnsureDueno;
 use App\Http\Middleware\EnsureRol;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,7 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'sesion.mesa' => AuthSesionMesa::class,   // cliente: token de sesión de mesa (§8)
             'admin.jwt'   => AuthAdminJwt::class,      // gestor: JWT (§8, §9)
             'rol'         => EnsureRol::class,         // control de rol (§3)
+            'dueno'       => EnsureDueno::class,       // solo el dueño de la empresa
         ]);
+
+        // Transbank devuelve al comensal con un POST desde su dominio, sin token CSRF.
+        $middleware->validateCsrfTokens(except: ['webpay/callback']);
 
         // La API es stateless: sin sesión/cookies/CSRF.
         $middleware->throttleApi();

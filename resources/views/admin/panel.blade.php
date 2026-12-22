@@ -28,11 +28,13 @@
 const API='/api/v1/admin';
 const PUSHER_KEY = @json(config('broadcasting.connections.pusher.key'));
 const PUSHER_CLUSTER = @json(config('broadcasting.connections.pusher.options.cluster') ?? 'mt1');
+const PAISES = @json(collect(config('paises'))->map(fn ($p) => ['nombre' => $p['nombre'], 'moneda' => $p['moneda']]));
 const { esc, ico, iniciales, toast, ocupado, vacio, dialogo } = LC;
 const $ = (id) => document.getElementById(id);
 let jwt=localStorage.getItem('lc_jwt')||null, perfil=null, moneda='CLP', decimales=0, cursor=0, timer=null, tab='tablero', maxLlamadaId=0, echo=null;
 
 function fmt(n){ return LC.moneda(n, moneda, decimales); }
+const opcionesPais=(actual)=>Object.entries(PAISES).map(([k,p])=>`<option value="${k}" ${k===actual?'selected':''}>${p.nombre} (${p.moneda})</option>`).join('');
 function plural(n, uno, varios){ return `${n} ${n===1?uno:varios}`; }
 function rolNombre(r){ return r==='staff' ? 'Garzón' : (r==='admin_restaurante' ? 'Administrador' : (r||'')); }
 const fallo = (e) => toast(e.message, 'error');
@@ -80,8 +82,7 @@ function vistaRegistro(){
         <div class="lc-field"><label class="lc-label" for="r_resto">Nombre del restaurante</label><input id="r_resto" class="lc-input" autocomplete="organization" required></div>
         <div class="lc-field"><label class="lc-label" for="r_pais">País</label>
           <select id="r_pais" class="lc-select">
-            <option value="CL">Chile (CLP, IVA 19 %)</option>
-            <option value="AR">Argentina (ARS, IVA 21 %)</option>
+            ${opcionesPais('CL')}
           </select></div>
         <div class="lc-field"><label class="lc-label" for="r_mesas">Número de mesas</label><input id="r_mesas" type="number" inputmode="numeric" class="lc-input" value="4" min="1" max="100" required></div>
         <div class="lc-field"><label class="lc-label" for="r_nombre">Tu nombre</label><input id="r_nombre" class="lc-input" autocomplete="name" required></div>
@@ -120,14 +121,16 @@ function aplicarPerfil(){if(perfil?.restaurante){moneda=perfil.restaurante.moned
 // Menú según rol: el garzón (staff) ve su módulo; el admin ve todo.
 function tabsParaRol(){
     if(perfil?.rol==='staff') return { mismesas:'Mis mesas', cocina:'Cocina', tablero:'Tablero' };
-    return { tablero:'Tablero', mismesas:'Mis mesas', cocina:'Cocina', carta:'Carta', mesas:'Mesas', garzones:'Garzones', administracion:'Sectores', reportes:'Reportes' };
+    return { tablero:'Tablero', mismesas:'Mis mesas', cocina:'Cocina', carta:'Carta', mesas:'Mesas', garzones:'Garzones', administracion:'Sectores', reportes:'Reportes', ...(perfil?.dueno?{negocio:'Negocio'}:{}) };
 }
-const VISTAS={tablero:vTablero, mismesas:vMisMesas, cocina:vCocina, carta:vCarta, mesas:vMesas, garzones:vGarzones, administracion:vAdministracion, reportes:vReportes};
+const VISTAS={tablero:vTablero, mismesas:vMisMesas, cocina:vCocina, carta:vCarta, mesas:vMesas, garzones:vGarzones, administracion:vAdministracion, reportes:vReportes, negocio:vNegocio};
 function vistaApp(){
     const tabs=tabsParaRol();
     $('app').innerHTML=`
       <header class="lc-nav">
-        <div class="lc-nav__brand"><span class="lc-brand">${esc(perfil?.restaurante?.nombre||'lacarta')}</span></div>
+        <div class="lc-nav__brand">${perfil?.locales?.length>1
+          ? `<select class="lc-select lc-nav__local" aria-label="Local" onchange="entrarLocal(+this.value)">${perfil.locales.map(l=>`<option value="${l.id}" ${l.id===perfil.restaurante?.id?'selected':''}>${esc(l.nombre)}</option>`).join('')}</select>`
+          : `<span class="lc-brand">${esc(perfil?.restaurante?.nombre||'lacarta')}</span>`}</div>
         <nav class="lc-nav__links" aria-label="Panel">
           ${Object.entries(tabs).map(([k,v])=>`<button type="button" class="lc-nav__link" data-tab="${k}" onclick="ir('${k}')">${v}</button>`).join('')}
         </nav>
@@ -286,7 +289,7 @@ async function verCuenta(mesaId){
       </section>`).join('') || vacio('recibo','Cuenta sin pedidos','Lo que pida la mesa aparecerá aquí.');
     const menor=(t,v)=>`<div class="lc-total lc-total--menor"><span>${t}</span><span>${fmt(v)}</span></div>`;
     modal(`${esc(nombre)} · ${esc(c.codigo)}`, llamadas+pedidos+`
-      <div class="lc-bloque">${menor('Subtotal',c.subtotal)}${menor('IVA incluido',c.impuestos)}${c.propina?menor('Propina',c.propina):''}
+      <div class="lc-bloque">${menor('Subtotal',c.subtotal)}${menor((perfil?.restaurante?.impuesto||'IVA')+' incluido',c.impuestos)}${c.propina?menor('Propina',c.propina):''}
         <div class="lc-total"><span>Total</span><span>${fmt(c.total)}</span></div>
         ${c.pagado>0?menor('Pagado',c.pagado)+`<div class="lc-total"><span>Falta pagar</span><span>${fmt(c.saldo_pendiente)}</span></div>`:''}</div>`,
       `<button type="button" class="lc-btn lc-btn--danger" data-k="cerrar" data-mesa="${esc(nombre)}" onclick="cerrar(${c.id},${c.saldo_pendiente},this)">Cerrar cuenta</button>
@@ -615,14 +618,17 @@ function imprimirQr(id){
 
 /* ---------- Reportes ---------- */
 async function vReportes(){
-    const d=await api('/reportes');
+    const [d,v]=await Promise.all([api('/reportes'), perfil?.locales?.length>1?api('/locales/ventas'):null]);
     if(tab!=='reportes') return;
     $('vista').innerHTML=cabecera('Reportes')+`
       <dl class="lc-stats"><div><dt>Ventas</dt><dd>${fmt(d.ventas)}</dd></div><div><dt>Cuentas pagadas</dt><dd>${d.cuentas_pagadas}</dd></div><div><dt>Ticket medio</dt><dd>${fmt(d.ticket_medio)}</dd></div></dl>
       <h2 class="lc-sector__h">Lo más vendido</h2>
       ${d.top_items.length?`<table class="lc-table"><thead><tr><th>Plato</th><th class="is-num">Unidades</th><th class="is-num">Importe</th></tr></thead>
       <tbody>${d.top_items.map(i=>`<tr><td>${esc(i.nombre_snapshot)}</td><td class="is-num">${i.unidades}</td><td class="is-num">${fmt(i.importe)}</td></tr>`).join('')}</tbody></table>`
-      :vacio('recibo','Aún no hay ventas','Cuando se pague la primera cuenta verás aquí los platos más pedidos.')}`;
+      :vacio('recibo','Aún no hay ventas','Cuando se pague la primera cuenta verás aquí los platos más pedidos.')}
+      ${v?`<h2 class="lc-sector__h" style="margin-top:48px">Hoy en todos tus locales</h2>
+      <table class="lc-table"><thead><tr><th>Local</th><th class="is-num">Cuentas</th><th class="is-num">Ventas</th></tr></thead>
+      <tbody>${v.locales.map(l=>`<tr><td>${esc(l.nombre)}</td><td class="is-num">${l.cuentas_pagadas}</td><td class="is-num">${LC.moneda(l.ventas,l.moneda,l.decimales)}</td></tr>`).join('')}</tbody></table>`:''}`;
 }
 
 /* ---------- Cocina (KDS): comandas de todo el local ---------- */
@@ -681,7 +687,7 @@ function editorGarzon(id){
       <div class="lc-field"><label class="lc-label" for="g_pass">${u.nuevo?'Contraseña (mínimo 8 caracteres)':'Contraseña nueva (vacía para no cambiarla)'}</label><input id="g_pass" type="password" class="lc-input" autocomplete="new-password"></div>
       ${u.nuevo?'':`<div class="lc-field"><label class="lc-label" for="g_estado">Estado</label><select id="g_estado" class="lc-select">${op('activo','Activo',u.estado)}${op('inactivo','Inactivo',u.estado)}</select></div>`}
       <p id="g_err" class="lc-error" role="alert"></p>`,
-      `${u.nuevo?'<button type="button" class="lc-btn lc-btn--ghost" data-cerrar>Cancelar</button>':'<button type="button" class="lc-btn lc-btn--danger" onclick="desactivarGarzon()">Desactivar</button>'}
+      `${u.nuevo?'<button type="button" class="lc-btn lc-btn--ghost" data-cerrar>Cancelar</button>':u.dueno?'<button type="button" class="lc-btn lc-btn--ghost" data-cerrar>Cancelar</button>':'<button type="button" class="lc-btn lc-btn--danger" onclick="desactivarGarzon()">Desactivar</button>'}
       <button type="button" class="lc-btn lc-grow" onclick="ocupado(this,guardarGarzon)">Guardar</button>`);
 }
 async function guardarGarzon(){
@@ -757,6 +763,93 @@ async function renombrarSector(i){
     const nuevo=await dialogo({titulo:'Renombrar sector', accion:'Guardar', campo:{etiqueta:'Nombre del sector', valor:nombre}});
     if(!nuevo||nuevo===nombre) return;
     try{ await api('/sectores/renombrar',{method:'POST',body:JSON.stringify({sector:nombre,nuevo})}); toast('Sector renombrado'); await vAdministracion(); }catch(e){ fallo(e); }
+}
+
+/* ---------- Negocio: cobros en línea, impuesto y locales (solo el dueño) ---------- */
+let cobros=null;
+async function vNegocio(){
+    const [c,l]=await Promise.all([api('/cobros'),api('/locales')]);
+    if(tab!=='negocio') return;
+    cobros=c;
+    $('vista').innerHTML=cabecera('Negocio',`Cobros e impuesto de ${esc(perfil.restaurante.nombre)}, y todos tus locales.`)+`
+      <section class="lc-secgroup"><h2 class="lc-title">Pagos en línea</h2><div id="neg_cobros"></div></section>
+      <section class="lc-secgroup" style="margin-top:48px"><h2 class="lc-title">Impuesto</h2>
+        <p class="lc-muted" style="margin:4px 0 16px">Ya va incluido en los precios de la carta; solo se detalla en la cuenta. Confirma con tu contador la tasa que te corresponde.</p>
+        <div class="lc-card"><div class="lc-card__body"><label class="lc-label" for="neg_imp">${esc(c.impuesto.nombre)} (%)</label>
+          <div class="lc-flex"><input id="neg_imp" type="number" inputmode="decimal" min="0" max="50" step="0.1" class="lc-input lc-num" style="max-width:120px" value="${c.impuesto.porcentaje}">
+          <button type="button" class="lc-btn" onclick="ocupado(this,guardarImpuesto)">Guardar</button></div></div></div></section>
+      <section class="lc-secgroup" style="margin-top:48px">
+        <div class="lc-secgroup__h"><h2 class="lc-title">Locales</h2><div style="margin-left:auto"><button type="button" class="lc-btn" onclick="editorLocal()">Nuevo local</button></div></div>
+        <table class="lc-table"><tbody>${l.locales.map(x=>`<tr><td><b>${esc(x.nombre)}</b><div class="lc-muted">${esc(x.pais)}, ${plural(x.mesas,'mesa','mesas')}</div></td>
+          <td class="is-num">${x.actual?'<span class="lc-muted">Estás aquí</span>':`<button type="button" class="lc-btn lc-btn--ghost lc-btn--sm" onclick="ocupado(this,()=>entrarLocal(${x.id}))">Entrar</button>`}</td></tr>`).join('')}</tbody></table></section>`;
+    pintarCobros();
+}
+function pintarCobros(){
+    const c=cobros, cont=$('neg_cobros'); if(!cont) return;
+    if(!c.pasarelas.length){
+        cont.innerHTML=`<p class="lc-muted" style="margin-top:4px">Todavía no hay una pasarela disponible en ${esc(c.pais)}. Tus clientes piden la cuenta desde la mesa y tú cobras en el local.</p>`; return;
+    }
+    const estado=(p)=>p.simulada?'Modo de prueba: los pagos se simulan y no llega dinero'
+        :!p.termina_en?'Faltan tus credenciales'
+        :`${p.pruebas?'Credenciales de prueba, no cobra dinero real':'Conectado'}, clave terminada en ${esc(p.termina_en)}`;
+    cont.innerHTML=`<p class="lc-muted" style="margin:4px 0 16px">El dinero llega a la cuenta de las credenciales que cargues aquí. Cada local tiene las suyas.</p>
+      ${c.cobra_en_linea?'':'<p class="lc-error" style="margin-bottom:16px">Este local aún no puede cobrar en línea: tus clientes solo podrán pedir la cuenta.</p>'}
+      <table class="lc-table"><tbody>${c.pasarelas.map(p=>`<tr><td><b>${p.nombre}</b>${p.id===c.pasarela?' <span class="lc-muted">(en uso)</span>':''}<div class="lc-muted">${estado(p)}</div></td>
+        <td><div class="lc-table__acc" style="gap:8px;flex-wrap:wrap">${p.id===c.pasarela?'':`<button type="button" class="lc-btn lc-btn--ghost lc-btn--sm" onclick="ocupado(this,()=>usarPasarela('${p.id}'))">Usar</button>`}
+          <button type="button" class="lc-btn lc-btn--ghost lc-btn--sm" onclick="editorCredenciales('${p.id}')">Credenciales</button></div></td></tr>`).join('')}</tbody></table>`;
+}
+async function usarPasarela(id){
+    try{ cobros=await api('/cobros',{method:'PUT',body:JSON.stringify({pasarela:id})}); pintarCobros(); toast('Pasarela cambiada'); }catch(e){ fallo(e); }
+}
+async function guardarImpuesto(){
+    try{ cobros=await api('/cobros',{method:'PUT',body:JSON.stringify({impuesto:$('neg_imp').value})}); toast('Impuesto guardado. Se aplica a los próximos pedidos.'); }catch(e){ fallo(e); }
+}
+const AYUDA_CRED={
+    mercadopago:'Está en Mercado Pago Developers, en Tus integraciones, dentro de las credenciales de producción de tu aplicación.',
+    webpay:'Transbank te los entrega al afiliar tu comercio a Webpay Plus.',
+};
+function editorCredenciales(id){
+    const p=cobros.pasarelas.find(x=>x.id===id);
+    modal('Credenciales de '+p.nombre, `<p class="lc-muted" style="margin-bottom:16px">${AYUDA_CRED[id]}</p>
+      ${Object.entries(p.campos).map(([k,c])=>`<div class="lc-field"><label class="lc-label" for="cr_${k}">${esc(c.etiqueta)}</label><input id="cr_${k}" data-cred="${k}" class="lc-input" type="${c.secreto?'password':'text'}" autocomplete="off" spellcheck="false"></div>`).join('')}
+      <p class="lc-muted lc-mt">Se guardan cifradas y no se vuelven a mostrar${p.termina_en?'. Las nuevas reemplazan a las actuales':''}.</p>
+      <p id="cr_err" class="lc-error" role="alert"></p>`,
+      `${p.termina_en?`<button type="button" class="lc-btn lc-btn--danger" onclick="quitarCredenciales('${id}')">Quitar</button>`:'<button type="button" class="lc-btn lc-btn--ghost" data-cerrar>Cancelar</button>'}
+      <button type="button" class="lc-btn lc-grow" onclick="ocupado(this,()=>guardarCredenciales('${id}'))">Guardar</button>`);
+}
+async function guardarCredenciales(id){
+    const body={}; document.querySelectorAll('[data-cred]').forEach(i=>body[i.dataset.cred]=i.value.trim());
+    $('cr_err').textContent='';
+    try{ cobros=await api('/cobros/'+id,{method:'PUT',body:JSON.stringify(body)}); cerrarModal(); pintarCobros(); toast('Credenciales guardadas'); }
+    catch(e){ $('cr_err').textContent=e.message; }
+}
+async function quitarCredenciales(id){
+    if(!await dialogo({titulo:'¿Quitar estas credenciales?', texto:'Este local dejará de cobrar en línea con ellas.', accion:'Quitar', peligro:true})) return;
+    try{ cobros=await api('/cobros/'+id,{method:'DELETE'}); cerrarModal(); pintarCobros(); toast('Credenciales quitadas'); }catch(e){ fallo(e); }
+}
+function editorLocal(){
+    const actual=esc(perfil.restaurante.nombre), pais=perfil.restaurante.pais;
+    modal('Nuevo local', `
+      <div class="lc-field"><label class="lc-label" for="lo_nom">Nombre</label><input id="lo_nom" class="lc-input" maxlength="120" autocomplete="off"></div>
+      <div class="lc-field"><label class="lc-label" for="lo_pais">País</label><select id="lo_pais" class="lc-select" onchange="$('lo_copias').hidden=this.value!=='${pais}'">${opcionesPais(pais)}</select></div>
+      <div class="lc-field"><label class="lc-label" for="lo_mesas">Número de mesas</label><input id="lo_mesas" type="number" inputmode="numeric" class="lc-input" value="4" min="1" max="100"></div>
+      <div id="lo_copias" class="lc-mt">
+        <label class="lc-check"><input type="checkbox" id="lo_carta" checked> Copiar la carta de ${actual}</label>
+        <label class="lc-check"><input type="checkbox" id="lo_pagos"> Cobrar con la misma cuenta que ${actual}</label></div>
+      <p id="lo_err" class="lc-error" role="alert"></p>`,
+      `<button type="button" class="lc-btn lc-btn--ghost" data-cerrar>Cancelar</button><button type="button" class="lc-btn lc-grow" onclick="ocupado(this,crearLocal)">Crear local</button>`);
+}
+async function crearLocal(){
+    const copias=!$('lo_copias').hidden; $('lo_err').textContent='';
+    try{
+        const d=await api('/locales',{method:'POST',body:JSON.stringify({nombre:$('lo_nom').value.trim(),pais:$('lo_pais').value,num_mesas:+$('lo_mesas').value,
+            copiar_carta:copias&&$('lo_carta').checked,copiar_pagos:copias&&$('lo_pagos').checked})});
+        await entrarLocal(d.local.id);
+    }catch(e){ if($('lo_err')) $('lo_err').textContent=e.message; else fallo(e); }
+}
+// Recarga la página: así ningún dato ni canal en tiempo real del local anterior queda en memoria.
+async function entrarLocal(id){
+    try{ const d=await api('/locales/'+id+'/entrar',{method:'POST'}); localStorage.setItem('lc_jwt',d.access_token); location.reload(); }catch(e){ fallo(e); }
 }
 
 /* ---------- Módulo del garzón: mis mesas y llamadas ---------- */

@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\Cuenta;
 use App\Models\Pedido;
+use App\Models\Tenant;
+use App\Models\Usuario;
 
 /**
  * Serialización consistente de cuenta/pedido para las respuestas JSON.
@@ -30,6 +32,21 @@ class Presenter
             'saldo_pendiente' => $saldo_pendiente,
             'moneda' => $c->moneda,
             'pedidos' => $c->pedidos->map(fn (Pedido $p) => self::pedido($p))->values(),
+        ];
+    }
+
+    /** Usuario del panel con el local en el que está trabajando y los demás a los que puede entrar. */
+    public static function perfil(Usuario $u, ?Tenant $t): array
+    {
+        return [
+            'id' => $u->id,
+            'nombre' => $u->nombre,
+            'email' => $u->email,
+            'rol' => $u->rol,
+            'dueno' => $u->esDueno(),
+            'tenant_id' => $t?->id,
+            'restaurante' => $t ? ['id' => $t->id, 'nombre' => $t->nombre, 'pais' => $t->pais, 'moneda' => $t->moneda, 'decimales' => $t->decimales(), 'config' => $t->config, 'impuesto' => config("paises.{$t->pais}.impuesto.nombre")] : null,
+            'locales' => $u->tenant_id ? $u->locales()->get(['id', 'nombre'])->map->only(['id', 'nombre'])->all() : [],
         ];
     }
 

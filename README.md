@@ -12,7 +12,10 @@ Especificación funcional/técnica completa: **[Objetivo.md](Objetivo.md)**.
 - **MySQL/MariaDB** multi‑tenant (single DB + `tenant_id` en todas las tablas + global scope).
 - **JWT** (firebase/php-jwt) para el panel; **token de sesión de mesa** para el cliente.
 - **Login social** de clientes con Laravel Socialite (Google/Facebook/Instagram/TikTok).
-- **Mercado Pago** (checkout hospedado) como única pasarela del MVP; Webpay = fase 2.
+- **Pagos en línea** (checkout hospedado): Mercado Pago (Chile, Argentina, Perú, Colombia) y Webpay (Chile). Cada local
+  carga sus propias credenciales en el panel, en *Negocio*; se guardan cifradas con `APP_KEY` (si cambia, hay que volver a cargarlas).
+- **Países** en `config/paises.php`: Chile, Argentina, Perú, Colombia, Bolivia y Venezuela (los dos últimos, solo efectivo).
+- **Empresas con varios locales**: el dueño cambia de local con un solo acceso y ve las ventas de todos.
 - **Tiempo real** por AJAX polling con cursor (tabla `eventos`); listo para Pusher/Echo.
 
 ## Puesta en marcha (local)

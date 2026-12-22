@@ -27,7 +27,7 @@ Route::middleware('sesion.mesa')->group(function () {
 });
 
 // --- Webhooks de pasarela (público; firma verificada en producción) (§11) ---
-Route::post('/webhooks/mercadopago', [Webhook\MercadoPagoController::class, 'handle']);
+Route::post('/webhooks/mercadopago/{pago?}', [Webhook\MercadoPagoController::class, 'handle']);
 
 // --- Panel gestor (JWT) (§9.2) ---
 Route::prefix('admin')->group(function () {
@@ -92,6 +92,19 @@ Route::prefix('admin')->group(function () {
             Route::get('/reportes', [Admin\ReporteController::class, 'index']);
 
             Route::post('/config/dietary-tags', [Admin\ConfigController::class, 'updateDietaryTags']);
+
+            // Empresa: cobros en línea y locales. Solo el dueño.
+            Route::middleware('dueno')->group(function () {
+                Route::get('/cobros', [Admin\CobroController::class, 'show']);
+                Route::put('/cobros', [Admin\CobroController::class, 'update']);
+                Route::put('/cobros/{pasarela}', [Admin\CobroController::class, 'guardarCredenciales']);
+                Route::delete('/cobros/{pasarela}', [Admin\CobroController::class, 'eliminarCredenciales']);
+
+                Route::get('/locales', [Admin\LocalController::class, 'index']);
+                Route::post('/locales', [Admin\LocalController::class, 'store']);
+                Route::get('/locales/ventas', [Admin\LocalController::class, 'ventas']);
+                Route::post('/locales/{id}/entrar', [Admin\LocalController::class, 'entrar']);
+            });
         });
     });
 });

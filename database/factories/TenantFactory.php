@@ -22,6 +22,7 @@ class TenantFactory extends Factory
     public function argentino(): static
     {
         return $this->state(fn () => [
+            'pais' => 'AR',
             'moneda' => 'ARS',
             'zona_horaria' => 'America/Argentina/Buenos_Aires',
             'config' => ['iva' => 0.21],

@@ -6,9 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Pago;
 use App\Models\PagoEvento;
 use App\Models\Scopes\TenantScope;
-use App\Models\Tenant;
 use App\Services\PagoService;
-use App\Services\Pagos\PasarelaPago;
+use App\Services\Pagos\MercadoPagoGateway;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,30 +20,36 @@ use Illuminate\Http\Request;
 class MercadoPagoController extends Controller
 {
     public function __construct(
-        protected PasarelaPago $pasarela,
         protected PagoService $pagos,
         protected TenantContext $ctx,
     ) {}
 
-    public function handle(Request $request): JsonResponse
+    public function handle(Request $request, ?string $pago = null): JsonResponse
     {
         $data = $request->all();
-        $result = $this->pasarela->procesarWebhook($data, $request->headers->all());
 
-        // external_reference = id del Pago local.
-        $ref = $result['external_reference'] ?? null;
+        // Mercado Pago también avisa de otros recursos (merchant_order…) que aquí no se usan.
+        if (! in_array($data['type'] ?? $data['topic'] ?? 'payment', ['payment'], true)) {
+            return response()->json(['message' => 'Aviso ignorado.']);
+        }
+
+        $ref = $pago ?? $data['external_reference'] ?? null;
         if (! $ref) {
-            return response()->json(['message' => 'Sin referencia.'], 200);
+            return response()->json(['message' => 'Sin referencia.']);
         }
 
-        $pago = Pago::withoutGlobalScope(TenantScope::class)->find($ref);
+        $pago = Pago::withoutGlobalScope(TenantScope::class)->where('metodo', 'mercadopago')->find($ref);
         if (! $pago) {
-            return response()->json(['message' => 'Pago no encontrado.'], 200);
+            return response()->json(['message' => 'Pago no encontrado.']);
         }
 
-        // Fijar tenant para que servicios (cuenta, eventos) operen aislados.
-        if ($tenant = Tenant::find($pago->tenant_id)) {
-            $this->ctx->set($tenant);
+        // Fijar el local: de él salen las credenciales y así los servicios operan aislados.
+        $this->ctx->set($pago->tenant);
+        $result = app(MercadoPagoGateway::class)->procesarWebhook($pago, $data);
+
+        // El pago consultado debe ser el de esta cuenta, no otro del mismo local.
+        if ((string) ($result['external_reference'] ?? '') !== (string) $pago->id) {
+            return response()->json(['message' => 'La referencia no coincide.']);
         }
 
         PagoEvento::create([

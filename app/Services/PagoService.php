@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Cuenta;
 use App\Models\Pago;
 use App\Services\Pagos\PasarelaPago;
+use App\Services\Pagos\WebpayGateway;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +23,7 @@ class PagoService
     /** Inicia el checkout hospedado y devuelve la URL de pago. */
     public function iniciar(Cuenta $cuenta, ?int $clienteId = null, ?int $monto = null): array
     {
-        $metodo = $this->pasarela instanceof \App\Services\Pagos\WebpayGateway ? 'webpay' : 'mercadopago';
+        $metodo = $this->pasarela instanceof WebpayGateway ? 'webpay' : 'mercadopago';
 
         $pago = Pago::create([
             'cuenta_id' => $cuenta->id,
@@ -33,7 +34,13 @@ class PagoService
             'estado' => 'pendiente',
         ]);
 
-        $res = $this->pasarela->iniciar($pago);
+        try {
+            $res = $this->pasarela->iniciar($pago);
+        } catch (\Throwable $e) {
+            report($e);
+            $pago->update(['estado' => 'rechazado']);
+            abort(502, 'No pudimos abrir el pago en línea. Inténtalo de nuevo o pídele al mozo que te cobre.');
+        }
 
         $pago->update([
             'proveedor_pago_id' => $res['proveedor_pago_id'] ?? null,
@@ -47,10 +54,18 @@ class PagoService
     public function confirmar(Pago $pago, string $estado, array $payload = []): Pago
     {
         return DB::transaction(function () use ($pago, $estado, $payload) {
+            // Con bloqueo: el aviso puede llegar repetido o a la vez que el pago de otro comensal.
+            $pago = Pago::whereKey($pago->id)->lockForUpdate()->firstOrFail();
+            $cuenta = $pago->cuenta()->lockForUpdate()->firstOrFail();
+            $pago->setRelation('cuenta', $cuenta);
+
+            if ($pago->estado === 'aprobado' && $estado !== 'reembolsado') {
+                return $pago;   // un pago aprobado solo cambia si se reembolsa
+            }
+
             $pago->update(['estado' => $estado, 'payload' => $payload]);
 
-            if ($estado === 'aprobado' && $pago->cuenta->estado !== 'pagada') {
-                $cuenta = $pago->cuenta;
+            if ($estado === 'aprobado' && $cuenta->estado !== 'pagada') {
                 $saldoPendiente = $cuenta->total - $cuenta->pagos()->where('estado', 'aprobado')->sum('monto');
                 
                 if ($saldoPendiente <= 0) {

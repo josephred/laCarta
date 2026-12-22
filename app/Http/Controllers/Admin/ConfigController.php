@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-use App\Models\Tenant;
+use App\Support\TenantContext;
 
 class ConfigController extends Controller
 {
@@ -18,8 +18,7 @@ class ConfigController extends Controller
             'tags.*.icon' => ['required', 'string', 'max:20'],
         ]);
 
-        $u = $request->user();
-        $tenant = Tenant::findOrFail($u->tenant_id);
+        $tenant = app(TenantContext::class)->get();
         
         $config = $tenant->config ?? [];
         $config['dietary_tags'] = $data['tags'];

@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Tenant;
 use App\Models\Usuario;
 use App\Services\Auth\JwtService;
 use App\Support\TenantContext;
@@ -13,6 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Autenticación del panel gestor por JWT (§8, §9). Fija el tenant desde el propio
  * token (claim tid), no desde el path: aunque manipulen la URL, el JWT manda.
+ * El acceso al local se comprueba en cada petición: un dueño entra a cualquiera de los
+ * suyos; el resto del personal, solo a su restaurante.
  */
 class AuthAdminJwt
 {
@@ -41,7 +42,11 @@ class AuthAdminJwt
             return response()->json(['message' => 'Usuario no válido.'], 401);
         }
 
-        if ($usuario->tenant_id && ($tenant = Tenant::find($usuario->tenant_id))) {
+        if ($usuario->tenant_id) {
+            $tenant = $usuario->locales()->whereKey($claims->tid ?? $usuario->tenant_id)->first();
+            if (! $tenant) {
+                return response()->json(['message' => 'Ya no tienes acceso a este local.'], 401);
+            }
             $this->tenantContext->set($tenant);
         }
 

@@ -10,8 +10,8 @@ use Illuminate\Support\Str;
 
 /**
  * Ciclo de vida y totales de la cuenta (§12).
- * Precios interpretados con IVA incluido (Chile/Argentina): `impuestos` es la parte
- * de IVA contenida en el subtotal; `total` = subtotal + propina − descuento.
+ * Precios interpretados con el impuesto incluido: `impuestos` es la parte
+ * de impuesto contenida en el subtotal; `total` = subtotal + propina − descuento.
  */
 class CuentaService
 {
@@ -50,12 +50,10 @@ class CuentaService
     public function recalcular(Cuenta $cuenta): Cuenta
     {
         $subtotal = (int) $cuenta->pedidos()->where('estado', '!=', 'cancelado')->sum('subtotal');
-        $iva = $cuenta->tenant->ivaRate();
-        $impuestos = $iva > 0 ? (int) round($subtotal - $subtotal / (1 + $iva)) : 0;
 
         $cuenta->update([
             'subtotal' => $subtotal,
-            'impuestos' => $impuestos,
+            'impuestos' => $cuenta->tenant->impuestoIncluido($subtotal),
             'total' => max(0, $subtotal + $cuenta->propina - $cuenta->descuento),
         ]);
 

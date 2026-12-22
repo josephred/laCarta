@@ -4,7 +4,7 @@ namespace Tests\Feature\Pagos;
 
 use App\Models\Cuenta;
 use App\Models\Pago;
-use App\Services\Pagos\PasarelaPago;
+use App\Services\Pagos\MercadoPagoGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\FakePasarelaPago;
 use Tests\Support\TenantTestHelpers;
@@ -21,7 +21,7 @@ class CuentaEnPagoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->app->bind(PasarelaPago::class, fn () => new FakePasarelaPago('aprobado')); // sin red
+        $this->app->bind(MercadoPagoGateway::class, fn () => new FakePasarelaPago('aprobado')); // sin red
     }
 
     /** Mesa con un pedido de 10.000 y el pago ya solicitado. */

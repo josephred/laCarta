@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Categoria;
+use App\Models\Empresa;
 use App\Models\Mesa;
 use App\Models\MenuItem;
 use App\Models\ModificadorGrupo;
@@ -23,7 +24,9 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $empresa = Empresa::create(['nombre' => 'La Parrilla']);
         $tenant = Tenant::create([
+            'empresa_id' => $empresa->id,
             'nombre' => 'La Parrilla',
             'slug' => 'laparrilla',
             'moneda' => 'CLP',
@@ -37,7 +40,7 @@ class DatabaseSeeder extends Seeder
 
         // Personal (§3)
         Usuario::create(['tenant_id' => null, 'rol' => 'superadmin', 'nombre' => 'Super Admin', 'email' => 'super@lacarta.app', 'password_hash' => Hash::make('secret123'), 'estado' => 'activo']);
-        Usuario::create(['tenant_id' => $tenant->id, 'rol' => 'admin_restaurante', 'nombre' => 'Admin Parrilla', 'email' => 'admin@laparrilla.cl', 'password_hash' => Hash::make('secret123'), 'estado' => 'activo']);
+        Usuario::create(['tenant_id' => $tenant->id, 'empresa_id' => $empresa->id, 'rol' => 'admin_restaurante', 'nombre' => 'Admin Parrilla', 'email' => 'admin@laparrilla.cl', 'password_hash' => Hash::make('secret123'), 'estado' => 'activo']);
         $juan = Usuario::create(['tenant_id' => $tenant->id, 'rol' => 'staff', 'nombre' => 'Mesero Juan', 'email' => 'juan@laparrilla.cl', 'password_hash' => Hash::make('secret123'), 'estado' => 'activo']);
 
         // Carta (precios CLP = enteros, sin decimales). Clasificada por secciones (§6).

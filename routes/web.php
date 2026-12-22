@@ -31,7 +31,7 @@ Route::get('/pago-simulado/{pago}', function (int $pagoId) {
 });
 
 // Redirecciones y callbacks de Transbank Webpay
-Route::get('/webpay/redirect', [App\Http\Controllers\Webhook\WebpayController::class, 'redirect'])->name('webpay.redirect');
+Route::get('/webpay/redirect/{token}', [App\Http\Controllers\Webhook\WebpayController::class, 'redirect'])->name('webpay.redirect');
 Route::match(['get', 'post'], '/webpay/callback', [App\Http\Controllers\Webhook\WebpayController::class, 'handleCallback'])->name('webpay.callback');
 
 // Panel gestor (SPA simple servida por Blade).

@@ -77,6 +77,7 @@ class MesaController extends Controller
                 'moneda' => $tenant->moneda,
                 'decimales' => $tenant->decimales(),
                 'config' => $tenant->config,
+                'pago_en_linea' => $tenant->cobraEnLinea(),
             ],
             'mesa' => ['nombre' => $mesa->nombre],
             'sesion_mesa' => $sesion->token,

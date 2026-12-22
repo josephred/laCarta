@@ -10,9 +10,10 @@
 1. [Resumen del Ecosistema](#-resumen-del-ecosistema)
 2. [Perfiles de Usuario y Capacidades](#-perfiles-de-usuario-y-capacidades)
    - [Superadmin (Global)](#1-superadmin-global)
-   - [Administrador del Restaurante](#2-administrador-del-restaurante)
-   - [Staff / Personal del Local (Garzones y Cocina)](#3-staff--personal-del-local-garzones-y-cocina)
-   - [Cliente / Comensal](#4-cliente--comensal-global)
+   - [Dueño](#2-dueño)
+   - [Administrador del Restaurante](#3-administrador-del-restaurante)
+   - [Staff / Personal del Local (Garzones y Cocina)](#4-staff--personal-del-local-garzones-y-cocina)
+   - [Cliente / Comensal](#5-cliente--comensal-global)
 3. [Guía Rápida de Uso Paso a Paso](#-guía-rápida-de-uso-paso-a-paso)
    - [Para el Administrador (Configuración inicial)](#paso-a-paso-para-el-administrador)
    - [Para el Garzón / Mozo (Atención en salón)](#paso-a-paso-para-el-garzón--mozo)
@@ -52,17 +53,25 @@ graph TD
   * Gestionar planes de suscripción y facturación del SaaS.
   * Proporcionar soporte técnico de segundo nivel (sin interferir directamente en los datos de negocio del restaurante a menos que sea necesario).
 
-### 2. Administrador del Restaurante
+### 2. Dueño
+* **Ámbito:** Todos los locales de su empresa, con un solo acceso. Es quien registra el restaurante.
+* **Responsabilidades** (además de las del administrador, en la pestaña **Negocio**):
+  * **Locales:** Crear sucursales, copiando la carta si quiere, y cambiar de una a otra desde el selector junto al menú.
+  * **Pagos en línea:** Elegir Mercado Pago o Webpay y cargar las credenciales de cada local.
+  * **Impuesto:** Ajustar la tasa incluida en los precios.
+  * **Reportes:** Ver las ventas del día de todos sus locales.
+
+### 3. Administrador del Restaurante
 * **Ámbito:** Exclusivo de su restaurante (*tenant*).
 * **Responsabilidades:**
-  * **Configuración del local:** Datos del comercio, horarios, zona horaria, impuestos aplicables e integración de credenciales para pasarelas de pago (Mercado Pago).
+  * **Configuración del local:** Datos del comercio, horarios y zona horaria.
   * **Gestión de la Carta Digital:** Crear categorías, platos, bebidas, modificadores (opciones de personalización como ingredientes extra, términos de cocción, etc.), precios y disponibilidad.
   * **Gestión de Mesas y QRs:** Crear y editar mesas. Descargar o regenerar los códigos QR de acceso (que utilizan UUID v4 seguros).
   * **Asignación de Sectores y Personal:** Configurar salones (Sectores) y asignar garzones a mesas o sectores completos.
   * **Gestión de Usuarios:** Crear las cuentas de acceso para el personal (garzones, cajeros, cocineros).
   * **Reportes:** Visualizar analíticas de ventas por día, mesa, platos más vendidos y ticket promedio.
 
-### 3. Staff / Personal del Local (Garzones y Cocina)
+### 4. Staff / Personal del Local (Garzones y Cocina)
 Este perfil opera la dinámica diaria del local. Sus accesos están divididos según el rol asignado en sus estaciones de trabajo:
 
 * **Garzones / Mozos:**
@@ -75,7 +84,7 @@ Este perfil opera la dinámica diaria del local. Sus accesos están divididos se
   * Pantalla táctil en cocina que muestra en tiempo real los ítems solicitados por las mesas, ordenados por prioridad y tiempo de espera.
   * Capacidad de marcar platos individuales como: *Pendiente* ➡️ *Preparando* ➡️ *Listo* ➡️ *Servido*.
 
-### 4. Cliente / Comensal (Global)
+### 5. Cliente / Comensal (Global)
 * **Ámbito:** Vista pública móvil de la mesa asociada.
 * **Capacidades:**
   * **Acceso Simple:** No requiere descargar ninguna aplicación móvil (funciona sobre navegador web móvil).
@@ -234,8 +243,12 @@ La plataforma está diseñada para adaptarse de forma nativa a las legislaciones
 
 | Región | Moneda | Exponente Decimal | Impuesto Configurado | Métodos de Pago Disponibles |
 | :--- | :--- | :--- | :--- | :--- |
-| 🇨🇱 **Chile** | **CLP** (Pesos Chilenos) | **0 decimales** *(ej. $15.500)* | IVA del 19% (incluido por defecto) | Mercado Pago Checkout Pro (Webpay en Fase 2), Efectivo |
+| 🇨🇱 **Chile** | **CLP** (Pesos Chilenos) | **0 decimales** *(ej. $15.500)* | IVA del 19% (incluido por defecto) | Mercado Pago, Webpay, Efectivo |
 | 🇦🇷 **Argentina** | **ARS** (Pesos Argentinos) | **2 decimales** *(ej. $15.500,00)* | IVA del 21% (incluido por defecto) | Mercado Pago Checkout Pro, Efectivo |
+| 🇵🇪 **Perú** | **PEN** (Soles) | **2 decimales** | IGV del 18% (editable, por el régimen MYPE de restaurantes) | Mercado Pago, Efectivo |
+| 🇨🇴 **Colombia** | **COP** (Pesos Colombianos) | **0 decimales** | Impuesto al consumo del 8% (editable: las franquicias usan IVA) | Mercado Pago, Efectivo |
+| 🇧🇴 **Bolivia** | **BOB** (Bolivianos) | **2 decimales** | IVA del 13% sobre el precio final | Efectivo |
+| 🇻🇪 **Venezuela** | **VES** (Bolívares) | **2 decimales** | IVA del 16% | Efectivo |
 
 > [!TIP]
 > El sistema formatea automáticamente los montos visuales basándose en la configuración del país de cada restaurante para asegurar que la visualización de los totales en pantalla y en los tickets sea familiar y correcta para los usuarios locales.

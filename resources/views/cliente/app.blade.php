@@ -456,7 +456,7 @@
                 <button type="button" class="lc-pill" data-parte="3">Un tercio</button></div>
                 <div class="lc-mt"><label class="lc-label" for="monto_pago">Otro monto</label><input id="monto_pago" type="number" inputmode="decimal" min="0" class="lc-input lc-num"></div>
                 <p class="lc-error" id="pagoErr" role="alert"></p></div>`;
-        mostrar('cuenta', 'Cuenta '+c.codigo, html, `<button class="lc-btn lc-btn--lg lc-btn--split lc-grow" type="button" id="btnPagar" onclick="pagar(this)"><span>Ir a pagar</span><span class="lc-num" id="montoBtn"></span></button>`);
+        mostrar('cuenta', 'Cuenta '+c.codigo, html, `<button class="lc-btn lc-btn--lg lc-btn--split lc-grow" type="button" id="btnPagar" onclick="pagar(this)"><span>${estado.restaurante.pago_en_linea ? 'Ir a pagar' : 'Pedir la cuenta'}</span><span class="lc-num" id="montoBtn"></span></button>`);
         aplicarParte();
     }
     function aplicarParte(){
@@ -481,6 +481,7 @@
             try {
                 // Avisa al garzón y deja la propina sumada a la cuenta; después se cobra la parte elegida.
                 await api('/cuenta/solicitar-pago', { method:'POST', body: JSON.stringify({propina:_propina}) });
+                if (!estado.restaurante.pago_en_linea){ hoja.cerrar(); toast('El mozo ya fue avisado para cobrarte'); return; }
                 const p = await api('/pagos', { method:'POST', body: JSON.stringify({monto}) });
                 if (p.checkout_url) location.href = p.checkout_url;
             } catch(e){ $('pagoErr').textContent = e.message; }

@@ -3,20 +3,18 @@
 namespace App\Services\Pagos;
 
 use App\Models\Pago;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Integración con Mercado Pago vía Checkout Pro (checkout hospedado, sin datos de tarjeta) (§11).
- * Sin credenciales o con MP_SANDBOX=true funciona en modo simulado para desarrollo/pruebas.
+ * Con MP_SANDBOX=true no se llama a Mercado Pago: el pago se simula para desarrollo.
  */
 class MercadoPagoGateway implements PasarelaPago
 {
     public function iniciar(Pago $pago): array
     {
-        $token = config('services.mercadopago.access_token');
-        $cuenta = $pago->cuenta;
-
-        if (! $token || config('services.mercadopago.sandbox')) {
+        if (config('services.mercadopago.sandbox')) {
             return [
                 'url' => url('/pago-simulado/'.$pago->id),
                 'proveedor_pago_id' => 'SANDBOX-'.$pago->id,
@@ -24,19 +22,17 @@ class MercadoPagoGateway implements PasarelaPago
             ];
         }
 
-        $resp = Http::withToken($token)->post(
-            config('services.mercadopago.base_uri').'/checkout/preferences',
-            [
-                'items' => [[
-                    'title' => 'Cuenta '.$cuenta->codigo,
-                    'quantity' => 1,
-                    'currency_id' => $pago->moneda,
-                    'unit_price' => $this->montoDecimal($pago),
-                ]],
-                'external_reference' => (string) $pago->id,
-                'notification_url' => url('/api/v1/webhooks/mercadopago'),
-            ]
-        )->throw()->json();
+        $resp = $this->http($pago)->post('/checkout/preferences', [
+            'items' => [[
+                'title' => 'Cuenta '.$pago->cuenta->codigo,
+                'quantity' => 1,
+                'currency_id' => $pago->moneda,
+                'unit_price' => $this->montoDecimal($pago),
+            ]],
+            'external_reference' => (string) $pago->id,
+            // El id en la URL dice de qué local es el pago antes de consultarlo con sus credenciales.
+            'notification_url' => url('/api/v1/webhooks/mercadopago/'.$pago->id),
+        ])->throw()->json();
 
         return [
             'url' => $resp['init_point'] ?? $resp['sandbox_init_point'] ?? null,
@@ -45,31 +41,28 @@ class MercadoPagoGateway implements PasarelaPago
         ];
     }
 
-    public function procesarWebhook(array $data, array $headers = []): array
+    public function procesarWebhook(Pago $pago, array $data): array
     {
-        $token = config('services.mercadopago.access_token');
         $paymentId = $data['data']['id'] ?? $data['id'] ?? null;
 
-        // Sandbox: se asume aprobado (external_reference = id del Pago local).
-        if (! $token || config('services.mercadopago.sandbox')) {
+        // Simulado: se asume aprobado.
+        if (config('services.mercadopago.sandbox')) {
             return [
                 'proveedor_pago_id' => $paymentId,
                 'estado' => 'aprobado',
-                'external_reference' => $data['external_reference'] ?? null,
+                'external_reference' => (string) $pago->id,
                 'payload' => $data,
             ];
         }
 
-        // Producción: se consulta el pago server-to-server (nunca confiar solo en el navegador).
-        $pago = Http::withToken($token)
-            ->get(config('services.mercadopago.base_uri')."/v1/payments/{$paymentId}")
-            ->throw()->json();
+        // Se consulta el pago servidor a servidor: el aviso por sí solo no prueba nada.
+        $mp = $this->http($pago)->get('/v1/payments/'.rawurlencode((string) $paymentId))->throw()->json();
 
         return [
-            'proveedor_pago_id' => (string) ($pago['id'] ?? $paymentId),
-            'estado' => $this->mapEstado($pago['status'] ?? ''),
-            'external_reference' => $pago['external_reference'] ?? null,
-            'payload' => $pago,
+            'proveedor_pago_id' => (string) ($mp['id'] ?? $paymentId),
+            'estado' => $this->mapEstado($mp['status'] ?? ''),
+            'external_reference' => $mp['external_reference'] ?? null,
+            'payload' => $mp,
         ];
     }
 
@@ -83,11 +76,16 @@ class MercadoPagoGateway implements PasarelaPago
         };
     }
 
-    /** Convierte el entero (unidad mínima) al decimal que espera MP (CLP=0 dec, ARS=2 dec). */
+    /** Convierte el entero guardado al importe que espera MP (CLP y COP sin decimales; ARS y PEN con 2). */
     protected function montoDecimal(Pago $pago): float
     {
-        $dec = $pago->cuenta->tenant->decimales();
+        return $pago->tenant->decimales() === 0 ? (float) $pago->monto : $pago->monto / 100;
+    }
 
-        return $dec === 0 ? (float) $pago->monto : $pago->monto / 100;
+    private function http(Pago $pago): PendingRequest
+    {
+        $c = $pago->tenant->credencial('mercadopago') ?? throw new \RuntimeException("El local {$pago->tenant_id} no tiene credenciales de Mercado Pago.");
+
+        return Http::baseUrl(config('services.mercadopago.base_uri'))->withToken($c['access_token'])->acceptJson()->timeout(20);
     }
 }

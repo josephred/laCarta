@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SesionMesa;
 use App\Services\CuentaService;
 use App\Services\PagoService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -30,6 +31,10 @@ class PagoController extends Controller
 
         if (! $cuenta->estaAbierta()) {
             return response()->json(['message' => 'La cuenta no admite pago.'], 422);
+        }
+
+        if (! app(TenantContext::class)->get()->cobraEnLinea()) {
+            return response()->json(['message' => 'Este local no recibe pagos en línea. Pídele al mozo que te cobre.'], 422);
         }
 
         // Si el cliente envía una propina sugerida, la aplicamos a la cuenta total

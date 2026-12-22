@@ -6,74 +6,87 @@ use App\Http\Controllers\Controller;
 use App\Models\Pago;
 use App\Models\PagoEvento;
 use App\Models\Scopes\TenantScope;
-use App\Models\Tenant;
 use App\Services\PagoService;
-use App\Services\Pagos\PasarelaPago;
+use App\Services\Pagos\WebpayGateway;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 /**
- * Controlador para gestionar el flujo de redirecciones y retorno de Webpay Plus (§11).
+ * Ida y vuelta de Webpay Plus (§11). La URL de retorno recibe, según cómo termine el pago:
+ *   token_ws                                        → aprobado o rechazado: hay que hacer commit
+ *   TBK_TOKEN + TBK_ORDEN_COMPRA (+ token_ws)       → anulado por el comensal o error: sin commit
+ *   TBK_ORDEN_COMPRA + TBK_ID_SESION                → venció el formulario: sin commit
  */
 class WebpayController extends Controller
 {
     public function __construct(
-        protected PasarelaPago $pasarela,
+        protected WebpayGateway $webpay,
         protected PagoService $pagos,
         protected TenantContext $ctx,
     ) {}
 
-    /** Renders intermediate auto-submit form for Webpay (POST redirect) */
-    public function redirect(Request $request)
+    /** Formulario que se envía solo hacia Transbank. La URL sale de su respuesta, no de la petición. */
+    public function redirect(string $token)
     {
-        $url = $request->query('url');
-        $token = $request->query('token');
+        $pago = $this->pagosWebpay()->where('proveedor_pago_id', $token)->where('estado', 'pendiente')->firstOrFail();
+        abort_unless(isset($pago->payload['url']), 404);
 
-        if (! $url || ! $token) {
-            abort(400, 'Faltan parámetros de redirección.');
-        }
-
-        return view('webpay-redirect', compact('url', 'token'));
+        return view('webpay-redirect', ['url' => $pago->payload['url'], 'token' => $token]);
     }
 
-    /** Retorno / Callback de Webpay */
     public function handleCallback(Request $request)
     {
-        $data = $request->all();
-        
-        $result = $this->pasarela->procesarWebhook($data, $request->headers->all());
+        $data = $request->only(['token_ws', 'TBK_TOKEN', 'TBK_ORDEN_COMPRA', 'TBK_ID_SESION']);
+        $data = array_filter($data, 'is_string');
+        $pago = $this->buscar($data);
 
-        $ref = $result['external_reference'] ?? null;
-
-        if (! $ref) {
-            return redirect('/');
-        }
-
-        $pago = Pago::withoutGlobalScope(TenantScope::class)->find($ref);
         if (! $pago) {
-            return redirect('/');
+            return response()->view('webpay-resultado', ['pago' => null], 404);
         }
 
-        // Fijar tenant para que los servicios operen aislados en el tenant correcto
-        if ($tenant = Tenant::find($pago->tenant_id)) {
-            $this->ctx->set($tenant);
+        // Fijar el local: de él salen las credenciales y así los servicios operan aislados.
+        $this->ctx->set($pago->tenant);
+
+        // Al recargar la página de un pago ya aprobado solo se vuelve a mostrar.
+        if ($pago->estado !== 'aprobado') {
+            try {
+                $result = $this->webpay->procesarWebhook($pago, $data);
+            } catch (\Throwable $e) {
+                report($e);   // sin respuesta de Transbank: queda pendiente y recargar lo reintenta
+
+                return view('webpay-resultado', ['pago' => $pago]);
+            }
+
+            PagoEvento::create([
+                'pago_id' => $pago->id,
+                'proveedor' => 'webpay',
+                'tipo_evento' => 'callback',
+                'payload' => $data,
+                'firma_valida' => true,   // el estado viene de Transbank, no de estos parámetros
+                'recibido_at' => now(),
+            ]);
+
+            $pago = $this->pagos->confirmar($pago, $result['estado'], $result['payload']);
         }
 
-        // Registramos el evento del pago
-        PagoEvento::create([
-            'pago_id' => $pago->id,
-            'proveedor' => 'webpay',
-            'tipo_evento' => 'callback',
-            'payload' => $data,
-            'firma_valida' => true,
-            'recibido_at' => now(),
-        ]);
+        return view('webpay-resultado', ['pago' => $pago]);
+    }
 
-        // Confirmamos el pago (aprobado o rechazado)
-        $this->pagos->confirmar($pago, $result['estado'], $result['payload'] ?? []);
+    private function buscar(array $data): ?Pago
+    {
+        if ($token = $data['TBK_TOKEN'] ?? $data['token_ws'] ?? null) {
+            return $this->pagosWebpay()->where('proveedor_pago_id', $token)->first();
+        }
 
-        // Redirigimos al cliente de vuelta a la mesa
-        $mesaToken = $pago->cuenta->mesa->token_qr;
-        return redirect('/m/' . $mesaToken);
+        $orden = $data['TBK_ORDEN_COMPRA'] ?? '';
+        $pago = $this->pagosWebpay()->find((int) $orden);   // "id-sufijo"
+
+        return $pago && hash_equals(WebpayGateway::ordenCompra($pago), $orden) ? $pago : null;
+    }
+
+    private function pagosWebpay(): Builder
+    {
+        return Pago::withoutGlobalScope(TenantScope::class)->where('metodo', 'webpay');
     }
 }

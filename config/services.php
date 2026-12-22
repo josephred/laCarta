@@ -36,21 +36,16 @@ return [
     ],
 
     /*
-    | Pasarela de pago del MVP: Mercado Pago (Chile y Argentina). Webpay = fase 2.
+    | Pasarelas de pago. Las credenciales no van aquí: cada local carga las suyas en el
+    | panel (Negocio). `sandbox` simula los pagos sin llamar a la pasarela.
     | El checkout es hospedado: nunca se almacenan datos de tarjeta.
     */
     'mercadopago' => [
-        'access_token' => env('MP_ACCESS_TOKEN'),
-        'public_key' => env('MP_PUBLIC_KEY'),
-        'webhook_secret' => env('MP_WEBHOOK_SECRET'),
         'base_uri' => env('MP_BASE_URI', 'https://api.mercadopago.com'),
         'sandbox' => env('MP_SANDBOX', true),
     ],
 
     'webpay' => [
-        'commerce_code' => env('WEBPAY_COMMERCE_CODE', '597020000540'),
-        'api_key' => env('WEBPAY_API_KEY', '579B532A7440BB0C9079DED94D31EA1615B1C2B88DC69CECA2D1F40025D84118'),
-        'base_uri' => env('WEBPAY_BASE_URI', 'https://webpay3gint.transbank.cl'),
         'sandbox' => env('WEBPAY_SANDBOX', true),
     ],
 

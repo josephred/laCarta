@@ -22,12 +22,12 @@ class FakePasarelaPago implements PasarelaPago
         ];
     }
 
-    public function procesarWebhook(array $data, array $headers = []): array
+    public function procesarWebhook(Pago $pago, array $data): array
     {
         return [
             'proveedor_pago_id' => $data['id'] ?? null,
             'estado' => $this->estadoWebhook,
-            'external_reference' => $data['external_reference'] ?? null,
+            'external_reference' => (string) $pago->id,
             'payload' => $data,
         ];
     }

@@ -31,7 +31,7 @@
         abierta: 'Abierta', solicita_pago: 'Pide la cuenta', cerrada: 'Cerrada', pagada: 'Pagada', cancelada: 'Cancelada',
         libre: 'Libre', ocupada: 'Ocupada', inactiva: 'Inactiva', activo: 'Activo', inactivo: 'Inactivo', agotado: 'Agotado',
     };
-    const LOCALES = { CLP: 'es-CL', ARS: 'es-AR' };
+    const LOCALES = { CLP: 'es-CL', ARS: 'es-AR', PEN: 'es-PE', COP: 'es-CO', BOB: 'es-BO', VES: 'es-VE' };
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const ico = (n, cls) => `<svg class="lc-icon${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${TRAZOS[n] || ''}</svg>`;

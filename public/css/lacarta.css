@@ -489,6 +489,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--lc-primary); w
     background: var(--lc-surface); border-bottom: 1px solid var(--lc-border);
 }
 .lc-nav__brand { display: flex; align-items: center; min-width: 0; max-width: 220px; }
+.lc-nav__local { width: 100%; min-width: 0; font-weight: 600; text-overflow: ellipsis; }
 .lc-nav__links { display: flex; gap: var(--s5); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .lc-nav__links::-webkit-scrollbar { display: none; }
 .lc-nav__link {

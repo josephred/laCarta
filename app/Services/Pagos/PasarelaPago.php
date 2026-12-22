@@ -5,8 +5,8 @@ namespace App\Services\Pagos;
 use App\Models\Pago;
 
 /**
- * Abstracción de pasarela de pago (§11). MVP: MercadoPagoGateway.
- * Fase 2: WebpayGateway implementa esta misma interfaz sin tocar el resto del flujo.
+ * Abstracción de pasarela de pago (§11). Cada implementación cobra con las credenciales
+ * del local dueño del pago, nunca con unas globales.
  */
 interface PasarelaPago
 {
@@ -18,9 +18,9 @@ interface PasarelaPago
     public function iniciar(Pago $pago): array;
 
     /**
-     * Procesa una notificación (webhook) y normaliza el resultado.
+     * Averigua servidor a servidor cómo terminó el pago tras un webhook o el retorno del navegador.
      *
      * @return array{proveedor_pago_id:?string, estado:string, external_reference:?string, payload:array}
      */
-    public function procesarWebhook(array $data, array $headers = []): array;
+    public function procesarWebhook(Pago $pago, array $data): array;
 }

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Services\Pagos\MercadoPagoGateway;
 use App\Services\Pagos\PasarelaPago;
+use App\Services\Pagos\WebpayGateway;
 use App\Support\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -23,12 +24,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Pasarela de pago: dinámica según configuración del tenant (§11).
         $this->app->bind(PasarelaPago::class, function ($app) {
-            $context = $app->make(TenantContext::class);
-            $tenant = $context->get();
-            if ($tenant && ($tenant->config['pasarela'] ?? '') === 'webpay') {
-                return $app->make(\App\Services\Pagos\WebpayGateway::class);
-            }
-            return $app->make(MercadoPagoGateway::class);
+            return $app->make($app->make(TenantContext::class)->get()?->pasarela() === 'webpay'
+                ? WebpayGateway::class
+                : MercadoPagoGateway::class);
         });
     }
 
