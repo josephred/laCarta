@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'api/v1',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'sesion.mesa' => AuthSesionMesa::class,   // cliente: token de sesión de mesa (§8)
             'admin.jwt'   => AuthAdminJwt::class,      // gestor: JWT (§8, §9)

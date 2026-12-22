@@ -2,9 +2,19 @@
 
 use App\Http\Controllers\Auth\AuthSocialController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 // Redirección de cortesía a la vista del panel.
 Route::get('/', fn () => redirect('/panel'));
+
+// Fallback para archivos públicos en hostings sin symlinks (`storage:link`).
+Route::get('/storage/{path}', function (string $path) {
+    abort_if(str_contains($path, '..'), 404);
+    $disk = Storage::disk('public');
+    abort_unless($disk->exists($path), 404);
+
+    return $disk->response($path);
+})->where('path', '.*');
 
 // Login social del cliente (OAuth, §7). Rutas web (usan sesión para el round-trip).
 Route::get('/auth/{proveedor}/redirect', [AuthSocialController::class, 'redirect'])->name('social.redirect');
