@@ -13,7 +13,9 @@ use App\Support\Presenter;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\View\View;
 
 /**
  * Apertura de mesa por QR (§8, §9.1). Resuelve tenant+mesa desde el token opaco,
@@ -27,12 +29,18 @@ class MesaController extends Controller
         protected TenantContext $ctx,
     ) {}
 
+    /** Página de la carta. Nombre y logo salen ya en el HTML: sin saltos y con vista previa al compartir el enlace. */
+    public function vista(string $token): View
+    {
+        $mesa = $this->buscar($token);
+        $local = $mesa && $mesa->estado !== 'inactiva' ? Tenant::where('estado', 'activo')->find($mesa->tenant_id) : null;
+
+        return view('cliente.app', ['token' => $token, 'local' => $local, 'marca' => $local?->marca()]);
+    }
+
     public function abrir(Request $request, string $token): JsonResponse
     {
-        // Búsqueda global por token opaco (aún no hay tenant en contexto).
-        $mesa = Mesa::withoutGlobalScope(TenantScope::class)
-            ->where('token_qr', $token)
-            ->first();
+        $mesa = $this->buscar($token);
 
         if (! $mesa || $mesa->estado === 'inactiva') {
             return response()->json(['message' => 'Mesa no encontrada.'], 404);
@@ -76,7 +84,7 @@ class MesaController extends Controller
                 'nombre' => $tenant->nombre,
                 'moneda' => $tenant->moneda,
                 'decimales' => $tenant->decimales(),
-                'config' => $tenant->config,
+                'config' => Arr::except($tenant->config ?? [], 'marca'),
                 'pago_en_linea' => $tenant->cobraEnLinea(),
             ],
             'mesa' => ['nombre' => $mesa->nombre],
@@ -88,5 +96,11 @@ class MesaController extends Controller
             'carta' => $this->carta->arbol($request->query('lang')),
             'polling' => config('lacarta.polling'),
         ]);
+    }
+
+    /** Búsqueda global por token opaco (aún no hay tenant en contexto). */
+    private function buscar(string $token): ?Mesa
+    {
+        return Mesa::withoutGlobalScope(TenantScope::class)->where('token_qr', $token)->first();
     }
 }

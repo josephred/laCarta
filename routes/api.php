@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\Cliente;
 use App\Http\Controllers\Webhook;
+use App\Models\Tenant;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -93,8 +94,13 @@ Route::prefix('admin')->group(function () {
 
             Route::post('/config/dietary-tags', [Admin\ConfigController::class, 'updateDietaryTags']);
 
-            // Empresa: cobros en línea y locales. Solo el dueño.
+            // Empresa: personalización, cobros en línea y locales. Solo el dueño.
             Route::middleware('dueno')->group(function () {
+                Route::get('/marca', [Admin\MarcaController::class, 'show']);
+                Route::put('/marca', [Admin\MarcaController::class, 'update']);
+                Route::post('/marca/{tipo}', [Admin\MarcaController::class, 'subirImagen'])->whereIn('tipo', Tenant::MARCA_IMAGENES);
+                Route::delete('/marca/{tipo}', [Admin\MarcaController::class, 'eliminarImagen'])->whereIn('tipo', Tenant::MARCA_IMAGENES);
+
                 Route::get('/cobros', [Admin\CobroController::class, 'show']);
                 Route::put('/cobros', [Admin\CobroController::class, 'update']);
                 Route::put('/cobros/{pasarela}', [Admin\CobroController::class, 'guardarCredenciales']);

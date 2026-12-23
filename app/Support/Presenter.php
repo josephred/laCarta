@@ -45,7 +45,7 @@ class Presenter
             'rol' => $u->rol,
             'dueno' => $u->esDueno(),
             'tenant_id' => $t?->id,
-            'restaurante' => $t ? ['id' => $t->id, 'nombre' => $t->nombre, 'pais' => $t->pais, 'moneda' => $t->moneda, 'decimales' => $t->decimales(), 'config' => $t->config, 'impuesto' => config("paises.{$t->pais}.impuesto.nombre")] : null,
+            'restaurante' => $t ? ['id' => $t->id, 'nombre' => $t->nombre, 'logo' => $t->marca()['logo'], 'pais' => $t->pais, 'moneda' => $t->moneda, 'decimales' => $t->decimales(), 'config' => $t->config, 'impuesto' => config("paises.{$t->pais}.impuesto.nombre")] : null,
             'locales' => $u->tenant_id ? $u->locales()->get(['id', 'nombre'])->map->only(['id', 'nombre'])->all() : [],
         ];
     }

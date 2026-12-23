@@ -33,6 +33,9 @@
 <body>
     <main class="lc-auth">
         <div class="lc-auth__in">
+            @if ($logo = $pago?->tenant->marca()['logo'])
+                <img class="lc-logo lc-logo--lg" src="{{ $logo }}" alt="{{ $pago->tenant->nombre }}" style="margin-bottom:24px" onerror="this.remove()">
+            @endif
             <h1 class="lc-auth__logo">{{ $titulo }}</h1>
             <p class="lc-auth__sub">{{ $texto }}</p>
             @foreach ($datos as $nombre => $valor)

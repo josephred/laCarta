@@ -57,6 +57,7 @@ graph TD
 * **Ámbito:** Todos los locales de su empresa, con un solo acceso. Es quien registra el restaurante.
 * **Responsabilidades** (además de las del administrador, en la pestaña **Negocio**):
   * **Locales:** Crear sucursales, copiando la carta si quiere, y cambiar de una a otra desde el selector junto al menú.
+  * **Perfil del local:** Cambiar el nombre, el logo, la foto de portada, la frase de presentación, el horario, el contacto y el wifi que ven los clientes en la carta. Cada local tiene los suyos.
   * **Pagos en línea:** Elegir Mercado Pago o Webpay y cargar las credenciales de cada local.
   * **Impuesto:** Ajustar la tasa incluida en los precios.
   * **Reportes:** Ver las ventas del día de todos sus locales.

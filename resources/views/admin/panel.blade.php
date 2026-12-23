@@ -48,7 +48,8 @@ function pintar(el, html){
 }
 
 async function api(path,opts={}){
-    opts.headers=Object.assign({'Content-Type':'application/json','Accept':'application/json'},opts.headers||{});
+    // Con FormData el navegador pone el Content-Type con su separador.
+    opts.headers=Object.assign({'Accept':'application/json'},opts.body instanceof FormData?{}:{'Content-Type':'application/json'},opts.headers||{});
     if(jwt)opts.headers['Authorization']='Bearer '+jwt;
     let r;
     try{ r=await fetch(API+path,opts); }catch(e){ throw new Error('Sin conexión con el servidor. Inténtalo de nuevo.'); }
@@ -124,13 +125,17 @@ function tabsParaRol(){
     return { tablero:'Tablero', mismesas:'Mis mesas', cocina:'Cocina', carta:'Carta', mesas:'Mesas', garzones:'Garzones', administracion:'Sectores', reportes:'Reportes', ...(perfil?.dueno?{negocio:'Negocio'}:{}) };
 }
 const VISTAS={tablero:vTablero, mismesas:vMisMesas, cocina:vCocina, carta:vCarta, mesas:vMesas, garzones:vGarzones, administracion:vAdministracion, reportes:vReportes, negocio:vNegocio};
+function navMarca(){
+    const r=perfil?.restaurante;
+    return (r?.logo?`<img class="lc-logo" src="${esc(r.logo)}" alt="" onerror="this.remove()">`:'')+(perfil?.locales?.length>1
+        ? `<select class="lc-select lc-nav__local" aria-label="Local" onchange="entrarLocal(+this.value)">${perfil.locales.map(l=>`<option value="${l.id}" ${l.id===r?.id?'selected':''}>${esc(l.nombre)}</option>`).join('')}</select>`
+        : `<span class="lc-brand">${esc(r?.nombre||'lacarta')}</span>`);
+}
 function vistaApp(){
     const tabs=tabsParaRol();
     $('app').innerHTML=`
       <header class="lc-nav">
-        <div class="lc-nav__brand">${perfil?.locales?.length>1
-          ? `<select class="lc-select lc-nav__local" aria-label="Local" onchange="entrarLocal(+this.value)">${perfil.locales.map(l=>`<option value="${l.id}" ${l.id===perfil.restaurante?.id?'selected':''}>${esc(l.nombre)}</option>`).join('')}</select>`
-          : `<span class="lc-brand">${esc(perfil?.restaurante?.nombre||'lacarta')}</span>`}</div>
+        <div class="lc-nav__brand" id="navMarca">${navMarca()}</div>
         <nav class="lc-nav__links" aria-label="Panel">
           ${Object.entries(tabs).map(([k,v])=>`<button type="button" class="lc-nav__link" data-tab="${k}" onclick="ir('${k}')">${v}</button>`).join('')}
         </nav>
@@ -587,10 +592,10 @@ function imprimirQr(id){
     const mesas=id?cacheMesasAdmin.filter(m=>m.id===id):cacheMesasAdmin.filter(m=>m.estado!=='inactiva');
     if(!mesas.length) return toast('No hay mesas activas para imprimir.','error');
     if(typeof qrcode==='undefined') return toast('No se pudo cargar el generador de QR. Revisa la conexión y recarga el panel.','error');
-    const resto=esc(perfil?.restaurante?.nombre||'lacarta');
+    const resto=esc(perfil?.restaurante?.nombre||'lacarta'), logo=perfil?.restaurante?.logo;
     const paginas=mesas.map(m=>`
       <section>
-        <div class="marca">${resto}</div>
+        ${logo?`<img class="logo" src="${esc(logo)}" alt="" onerror="this.remove()">`:''}<div class="marca">${resto}</div>
         <h1>${esc(m.nombre)}</h1>
         ${m.sector?`<p class="sector">${esc(m.sector)}</p>`:''}
         <div class="qr">${qrSvg(m.qr_url, 8)}</div>
@@ -604,6 +609,7 @@ function imprimirQr(id){
         body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;margin:0;color:#1B1A18}
         section{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;page-break-after:always;text-align:center}
         section:last-child{page-break-after:auto}
+        .logo{width:24mm;height:24mm;object-fit:contain;margin-bottom:4mm}
         .marca{font:500 30px/34px Georgia,'Times New Roman',serif;letter-spacing:-.02em}
         h1{font-size:18px;font-weight:600;margin:10px 0 0}
         .sector{font-size:14px;color:#5C5A55;margin:2px 0 0}
@@ -613,7 +619,8 @@ function imprimirQr(id){
         code{font-size:10px;color:#5C5A55;word-break:break-all;max-width:80mm;margin-top:8px}
       </style></head><body>${paginas}</body></html>`);
     w.document.close(); w.focus();
-    setTimeout(()=>w.print(),300);
+    const listas=[...w.document.images].map(i=>i.complete||new Promise(r=>{ i.addEventListener('load',r); i.addEventListener('error',r); }));
+    Promise.all(listas).then(()=>setTimeout(()=>w.print(),300));
 }
 
 /* ---------- Reportes ---------- */
@@ -765,14 +772,16 @@ async function renombrarSector(i){
     try{ await api('/sectores/renombrar',{method:'POST',body:JSON.stringify({sector:nombre,nuevo})}); toast('Sector renombrado'); await vAdministracion(); }catch(e){ fallo(e); }
 }
 
-/* ---------- Negocio: cobros en línea, impuesto y locales (solo el dueño) ---------- */
+/* ---------- Negocio: perfil, cobros en línea, impuesto y locales (solo el dueño) ---------- */
 let cobros=null;
 async function vNegocio(){
-    const [c,l]=await Promise.all([api('/cobros'),api('/locales')]);
+    const [c,l,m]=await Promise.all([api('/cobros'),api('/locales'),api('/marca')]);
     if(tab!=='negocio') return;
-    cobros=c;
-    $('vista').innerHTML=cabecera('Negocio',`Cobros e impuesto de ${esc(perfil.restaurante.nombre)}, y todos tus locales.`)+`
-      <section class="lc-secgroup"><h2 class="lc-title">Pagos en línea</h2><div id="neg_cobros"></div></section>
+    cobros=c; marca=m.marca;
+    $('vista').innerHTML=cabecera('Negocio','Perfil, cobros e impuesto de este local, y la lista de todos los tuyos.')+`
+      <section class="lc-secgroup"><h2 class="lc-title">Perfil del local</h2>
+        <p class="lc-muted" style="margin:4px 0 16px">Lo que ven tus clientes al escanear el QR. Solo el nombre es obligatorio.</p>${formMarca(m.nombre)}</section>
+      <section class="lc-secgroup" style="margin-top:48px"><h2 class="lc-title">Pagos en línea</h2><div id="neg_cobros"></div></section>
       <section class="lc-secgroup" style="margin-top:48px"><h2 class="lc-title">Impuesto</h2>
         <p class="lc-muted" style="margin:4px 0 16px">Ya va incluido en los precios de la carta; solo se detalla en la cuenta. Confirma con tu contador la tasa que te corresponde.</p>
         <div class="lc-card"><div class="lc-card__body"><label class="lc-label" for="neg_imp">${esc(c.impuesto.nombre)} (%)</label>
@@ -780,9 +789,101 @@ async function vNegocio(){
           <button type="button" class="lc-btn" onclick="ocupado(this,guardarImpuesto)">Guardar</button></div></div></div></section>
       <section class="lc-secgroup" style="margin-top:48px">
         <div class="lc-secgroup__h"><h2 class="lc-title">Locales</h2><div style="margin-left:auto"><button type="button" class="lc-btn" onclick="editorLocal()">Nuevo local</button></div></div>
-        <table class="lc-table"><tbody>${l.locales.map(x=>`<tr><td><b>${esc(x.nombre)}</b><div class="lc-muted">${esc(x.pais)}, ${plural(x.mesas,'mesa','mesas')}</div></td>
+        <table class="lc-table"><tbody>${l.locales.map(x=>`<tr><td><b ${x.actual?'id="neg_actual"':''}>${esc(x.nombre)}</b><div class="lc-muted">${esc(x.pais)}, ${plural(x.mesas,'mesa','mesas')}</div></td>
           <td class="is-num">${x.actual?'<span class="lc-muted">Estás aquí</span>':`<button type="button" class="lc-btn lc-btn--ghost lc-btn--sm" onclick="ocupado(this,()=>entrarLocal(${x.id}))">Entrar</button>`}</td></tr>`).join('')}</tbody></table></section>`;
-    pintarCobros();
+    pintarCobros(); pintarMarca();
+}
+
+/* Perfil del local. Las imágenes se guardan al elegirlas; los textos, con el botón. */
+let marca={};
+const IMAGENES_MARCA={
+    logo:{nombre:'Logo', ayuda:'Aparece en la carta, en los QR impresos y al compartir el enlace.', max:512},
+    portada:{nombre:'Foto de portada', ayuda:'Una foto horizontal del local o de tu mejor plato.', max:1600},
+};
+function formMarca(nombre){
+    const campo=(k,et,extra='')=>`<div class="lc-field"><label class="lc-label" for="mk_${k}">${et}</label><input id="mk_${k}" data-marca="${k}" class="lc-input" value="${esc(k==='nombre'?nombre:marca[k])}" autocomplete="off" ${extra}></div>`;
+    return `<div class="lc-marca"><form class="lc-card lc-card__body" onsubmit="guardarMarca(event)" oninput="pintarVistaPrevia()" novalidate>
+        ${Object.entries(IMAGENES_MARCA).map(([t,i])=>`<div class="lc-marca__img"><span class="lc-foto ${t==='portada'?'lc-foto--ancha':''}" id="mk_ver_${t}"></span>
+          <div class="lc-grow"><b>${i.nombre}</b><p class="lc-muted">${i.ayuda}</p>
+          <div class="lc-flex"><button type="button" class="lc-btn lc-btn--ghost lc-btn--sm" id="mk_sube_${t}" onclick="$('mk_file_${t}').click()"></button>
+            <button type="button" class="lc-btn lc-btn--quiet lc-btn--sm" id="mk_quita_${t}" onclick="quitarImagenMarca('${t}')">Quitar</button></div></div>
+          <input type="file" id="mk_file_${t}" accept="image/png,image/jpeg,image/webp" aria-label="${i.nombre}" hidden onchange="subirImagenMarca('${t}',this)"></div>`).join('')}
+        ${campo('nombre','Nombre del local','maxlength="120" required')}
+        ${campo('frase','Frase de presentación','maxlength="140" placeholder="Cocina de mar, con la pesca del día"')}
+        <div class="lc-field"><label class="lc-label" for="mk_horario">Horario</label><textarea id="mk_horario" data-marca="horario" class="lc-input" rows="2" maxlength="300" placeholder="Martes a domingo, de 12:30 a 23:00">${esc(marca.horario)}</textarea></div>
+        ${campo('direccion','Dirección','maxlength="160"')}
+        <div class="lc-marca__dos">
+          ${campo('whatsapp','WhatsApp, con código de país','type="tel" maxlength="25" placeholder="+56 9 1234 5678"')}
+          ${campo('instagram','Instagram','maxlength="100" placeholder="@mirestaurante" autocapitalize="none" spellcheck="false"')}
+          ${campo('wifi_red','Red wifi para clientes','maxlength="32" autocapitalize="none" spellcheck="false"')}
+          ${campo('wifi_clave','Clave del wifi','maxlength="63" autocapitalize="none" spellcheck="false"')}
+        </div>
+        ${campo('web','Página web','type="url" maxlength="200" placeholder="https://" autocapitalize="none" spellcheck="false"')}
+        <p class="lc-muted lc-mt">El wifi lo ve cualquiera que abra la carta: usa la red de clientes, no la del local.</p>
+        <p id="mk_err" class="lc-error" role="alert"></p>
+        <button type="submit" class="lc-btn lc-mt" id="mk_guardar">Guardar perfil</button></form>
+      <div><p class="lc-label" id="mk_l_vista">Así se ve en la carta</p><div class="lc-vista" id="mk_vista" role="group" aria-labelledby="mk_l_vista"></div></div></div>`;
+}
+const camposMarca=()=>Object.fromEntries([...document.querySelectorAll('[data-marca]')].map(i=>[i.dataset.marca,i.value.trim()]));
+function pintarMarca(){
+    for(const t in IMAGENES_MARCA){
+        $('mk_ver_'+t).innerHTML=marca[t]?`<img src="${esc(marca[t])}" alt="${IMAGENES_MARCA[t].nombre} actual">`:ico('imagen');
+        $('mk_sube_'+t).textContent=marca[t]?'Cambiar':'Subir imagen';
+        $('mk_quita_'+t).hidden=!marca[t];
+    }
+    perfil.restaurante.logo=marca.logo;
+    $('navMarca').innerHTML=navMarca();
+    pintarVistaPrevia();
+}
+function pintarVistaPrevia(){
+    const c=camposMarca(), hay=['horario','direccion','whatsapp','instagram','web','wifi_red'].some(k=>c[k]);
+    $('mk_vista').innerHTML=`<div class="lc-header__row">${marca.logo?`<img class="lc-logo" src="${esc(marca.logo)}" alt="">`:''}<div class="lc-grow"><p class="lc-header__title${c.nombre.length>18?' lc-header__title--largo':''}">${esc(c.nombre)||'&nbsp;'}</p><p class="lc-header__sub">Mesa 1</p></div></div>
+      ${marca.portada?`<div class="lc-portada"><img src="${esc(marca.portada)}" alt=""></div>`:''}
+      ${c.frase||hay?`<div class="lc-presenta">${c.frase?`<p class="lc-presenta__frase">${esc(c.frase)}</p>`:''}${hay?`<span class="lc-btn lc-btn--ghost lc-btn--sm" style="pointer-events:none">${c.wifi_red?'Wifi y datos del local':'Datos del local'}</span>`:''}</div>`:''}`;
+}
+async function guardarMarca(ev){
+    ev.preventDefault(); $('mk_err').textContent='';
+    await ocupado($('mk_guardar'), async()=>{
+        try{
+            const d=await api('/marca',{method:'PUT',body:JSON.stringify(camposMarca())});
+            marca=d.marca; perfil.restaurante.nombre=d.nombre;
+            const l=perfil.locales.find(x=>x.id===perfil.restaurante.id); if(l) l.nombre=d.nombre;
+            if(!$('mk_err')) return;
+            document.querySelectorAll('[data-marca]').forEach(i=>{ i.value=i.dataset.marca==='nombre'?d.nombre:(marca[i.dataset.marca]??''); });   // como quedó guardado
+            $('neg_actual').textContent=d.nombre;
+            pintarMarca(); toast('Perfil guardado');
+        }catch(e){ if($('mk_err')) $('mk_err').textContent=e.message; else fallo(e); }
+    });
+}
+/* La foto del teléfono pesa varios MB: se achica antes de subirla para que la carta abra rápido. */
+async function achicar(archivo,max){
+    try{
+        const b=await createImageBitmap(archivo), k=Math.min(1,max/Math.max(b.width,b.height));
+        const c=document.createElement('canvas'); c.width=Math.round(b.width*k); c.height=Math.round(b.height*k);
+        const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(b,0,0,c.width,c.height);
+        const s=await new Promise(r=>c.toBlob(r,'image/webp',.88));
+        return s && s.size<archivo.size ? new File([s],'imagen.'+s.type.split('/')[1],{type:s.type}) : archivo;
+    }catch(e){ return archivo; }
+}
+async function subirImagenMarca(tipo,input){
+    const f=input.files[0]; input.value=''; if(!f) return;
+    $('mk_err').textContent='';
+    await ocupado($('mk_sube_'+tipo), async()=>{
+        try{
+            const fd=new FormData(); fd.append('file',await achicar(f,IMAGENES_MARCA[tipo].max));
+            aplicarImagenMarca(await api('/marca/'+tipo,{method:'POST',body:fd}), IMAGENES_MARCA[tipo].nombre+': imagen guardada');
+        }catch(e){ fallo(e); }
+    });
+}
+async function quitarImagenMarca(tipo){
+    const n=IMAGENES_MARCA[tipo].nombre.toLowerCase();
+    if(!await dialogo({titulo:`¿Quitar ${tipo==='logo'?'el':'la'} ${n}?`, texto:'Dejará de aparecer en la carta. Puedes subir otra imagen cuando quieras.', accion:'Quitar', peligro:true})) return;
+    try{ aplicarImagenMarca(await api('/marca/'+tipo,{method:'DELETE'}), 'Imagen quitada'); }catch(e){ fallo(e); }
+}
+function aplicarImagenMarca(d,aviso){
+    marca=d.marca;
+    if($('mk_vista')) pintarMarca();
+    toast(aviso);
 }
 function pintarCobros(){
     const c=cobros, cont=$('neg_cobros'); if(!cont) return;
@@ -836,6 +937,7 @@ function editorLocal(){
       <div id="lo_copias" class="lc-mt">
         <label class="lc-check"><input type="checkbox" id="lo_carta" checked> Copiar la carta de ${actual}</label>
         <label class="lc-check"><input type="checkbox" id="lo_pagos"> Cobrar con la misma cuenta que ${actual}</label></div>
+      <label class="lc-check"><input type="checkbox" id="lo_marca" checked> Usar el mismo logo, portada y frase que ${actual}</label>
       <p id="lo_err" class="lc-error" role="alert"></p>`,
       `<button type="button" class="lc-btn lc-btn--ghost" data-cerrar>Cancelar</button><button type="button" class="lc-btn lc-grow" onclick="ocupado(this,crearLocal)">Crear local</button>`);
 }
@@ -843,7 +945,7 @@ async function crearLocal(){
     const copias=!$('lo_copias').hidden; $('lo_err').textContent='';
     try{
         const d=await api('/locales',{method:'POST',body:JSON.stringify({nombre:$('lo_nom').value.trim(),pais:$('lo_pais').value,num_mesas:+$('lo_mesas').value,
-            copiar_carta:copias&&$('lo_carta').checked,copiar_pagos:copias&&$('lo_pagos').checked})});
+            copiar_carta:copias&&$('lo_carta').checked,copiar_pagos:copias&&$('lo_pagos').checked,copiar_marca:$('lo_marca').checked})});
         await entrarLocal(d.local.id);
     }catch(e){ if($('lo_err')) $('lo_err').textContent=e.message; else fallo(e); }
 }

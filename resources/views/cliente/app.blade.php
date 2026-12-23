@@ -3,8 +3,19 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>lacarta</title>
+    <title>{{ $local->nombre ?? 'lacarta' }}</title>
     @include('partials.theme')
+    @if ($local)
+        <meta property="og:title" content="{{ $local->nombre }}">
+        <meta property="og:description" content="{{ $marca['frase'] ?? 'Mira la carta y pide desde tu teléfono.' }}">
+        @if ($imagen = $marca['portada'] ?? $marca['logo'])
+            <meta property="og:image" content="{{ $imagen }}">
+        @endif
+        @if ($marca['logo'])
+            <link rel="icon" href="{{ $marca['logo'] }}">
+            <link rel="apple-touch-icon" href="{{ $marca['logo'] }}">
+        @endif
+    @endif
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pusher/8.3.0/pusher.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.16.0/dist/echo.iife.js" defer></script>
 </head>
@@ -12,8 +23,11 @@
     <header class="lc-header">
         <div class="lc-header__in">
             <div class="lc-header__row">
+                @if ($marca['logo'] ?? null)
+                    <img class="lc-logo" src="{{ $marca['logo'] }}" alt="" onerror="this.remove()">
+                @endif
                 <div class="lc-grow">
-                    <h1 class="lc-header__title" id="resto">&nbsp;</h1>
+                    <h1 class="lc-header__title{{ mb_strlen($local->nombre ?? '') > 18 ? ' lc-header__title--largo' : '' }}" id="resto">{{ $local->nombre ?? "\u{A0}" }}</h1>
                     <p class="lc-header__sub" id="mesa"></p>
                 </div>
                 <select id="langSelect" class="lc-lang" aria-label="Idioma de la carta" onchange="cambiarIdioma(this.value)">
@@ -28,7 +42,23 @@
         </div>
     </header>
 
+    @php
+        $datos = array_filter(Arr::except($marca ?? [], ['logo', 'portada', 'frase']));
+    @endphp
     <main class="lc-carta">
+        @if ($marca['portada'] ?? null)
+            <div class="lc-portada"><img src="{{ $marca['portada'] }}" alt="" onerror="this.parentElement.remove()"></div>
+        @endif
+        @if ($datos || ($marca['frase'] ?? null))
+            <div class="lc-presenta">
+                @if ($marca['frase'])
+                    <p class="lc-presenta__frase">{{ $marca['frase'] }}</p>
+                @endif
+                @if ($datos)
+                    <button class="lc-btn lc-btn--ghost lc-btn--sm" type="button" onclick="verLocal()">{{ isset($datos['wifi_red']) ? 'Wifi y datos del local' : 'Datos del local' }}</button>
+                @endif
+            </div>
+        @endif
         <div id="filtrosDieteticos" class="lc-filtros" role="group" aria-label="Filtrar platos"></div>
         <div id="carta" aria-busy="true">
             <div class="lc-catsec" aria-hidden="true">
@@ -70,6 +100,7 @@
 
     <script>
     const TOKEN = @json($token);
+    const LOCAL = @json($local ? ['nombre' => $local->nombre] + $datos : null);
     const API = '/api/v1';
     const PUSHER_KEY = @json(config('broadcasting.connections.pusher.key'));
     const PUSHER_CLUSTER = @json(config('broadcasting.connections.pusher.options.cluster') ?? 'mt1');
@@ -117,7 +148,7 @@
         } catch(e){
             $('carta').removeAttribute('aria-busy');
             $('btnLlamar').hidden = true; $('langSelect').hidden = true;
-            $('resto').textContent = 'lacarta';
+            if (!LOCAL) $('resto').textContent = 'lacarta';
             $('carta').innerHTML = vacio('alerta', 'No se pudo abrir la mesa', e.message,
                 `<button class="lc-btn" type="button" onclick="location.reload()">Reintentar</button>`);
         }
@@ -486,6 +517,25 @@
                 if (p.checkout_url) location.href = p.checkout_url;
             } catch(e){ $('pagoErr').textContent = e.message; }
         });
+    }
+
+    /* ---------- Datos del local ---------- */
+    function verLocal(){
+        const l = LOCAL, fila = (t, html) => `<div class="lc-meta"><span>${t}</span><span>${html}</span></div>`;
+        const enlace = (url, txt) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(txt)}</a>`;
+        mostrar('local', l.nombre, [
+            l.wifi_red && fila('Red wifi', esc(l.wifi_red)),
+            l.wifi_clave && fila('Clave wifi', `<span class="lc-between"><b>${esc(l.wifi_clave)}</b><button class="lc-btn lc-btn--ghost lc-btn--sm" type="button" onclick="copiarClave()">Copiar</button></span>`),
+            l.horario && fila('Horario', `<span style="white-space:pre-line">${esc(l.horario)}</span>`),
+            l.direccion && fila('Dirección', enlace('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(l.nombre + ', ' + l.direccion), l.direccion)),
+            l.whatsapp && fila('WhatsApp', enlace('https://wa.me/' + l.whatsapp.replace(/\D/g, ''), l.whatsapp)),
+            l.instagram && fila('Instagram', enlace('https://www.instagram.com/' + l.instagram, '@' + l.instagram)),
+            l.web && fila('Página web', enlace(l.web, l.web.replace(/^https?:\/\/|\/$/g, ''))),
+        ].filter(Boolean).join(''), '', true);
+    }
+    async function copiarClave(){
+        try { await navigator.clipboard.writeText(LOCAL.wifi_clave); toast('Clave copiada'); }
+        catch(e){ toast('No se pudo copiar. Mantén presionada la clave para seleccionarla.', 'error'); }
     }
 
     /* ---------- Llamar al mozo: timbre o mensaje ---------- */

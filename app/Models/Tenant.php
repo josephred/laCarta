@@ -6,10 +6,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class Tenant extends Model
 {
     use HasFactory;
+
+    public const MARCA_IMAGENES = ['logo', 'portada'];
+
+    public const MARCA_TEXTOS = ['frase', 'direccion', 'horario', 'whatsapp', 'instagram', 'web', 'wifi_red', 'wifi_clave'];
 
     protected $fillable = ['empresa_id', 'nombre', 'slug', 'pais', 'moneda', 'zona_horaria', 'dominio', 'config', 'estado'];
 
@@ -49,6 +54,21 @@ class Tenant extends Model
         $pasarela = $this->pasarela();
 
         return $pasarela !== null && (config("services.$pasarela.sandbox") || $this->credencial($pasarela) !== null);
+    }
+
+    /** Personalización que ve el comensal: URL de las imágenes y textos, null lo que falte. */
+    public function marca(): array
+    {
+        $m = $this->config['marca'] ?? [];
+        $marca = [];
+        foreach (self::MARCA_IMAGENES as $k) {
+            $marca[$k] = isset($m[$k]) ? Storage::disk('public')->url($m[$k]) : null;
+        }
+        foreach (self::MARCA_TEXTOS as $k) {
+            $marca[$k] = $m[$k] ?? null;
+        }
+
+        return $marca;
     }
 
     public function mesas(): HasMany

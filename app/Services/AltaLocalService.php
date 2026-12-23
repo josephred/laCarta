@@ -23,14 +23,14 @@ class AltaLocalService
 
     public function __construct(protected TenantContext $ctx) {}
 
-    /** $origen: local del que se copian la carta y/o las credenciales de pago. */
-    public function crear(Empresa $empresa, string $nombre, string $pais, int $numMesas, ?Tenant $origen = null, bool $copiarCarta = false, bool $copiarPagos = false): Tenant
+    /** $origen: local del que se copian la carta, las credenciales de pago y/o la imagen del negocio. */
+    public function crear(Empresa $empresa, string $nombre, string $pais, int $numMesas, ?Tenant $origen = null, bool $copiarCarta = false, bool $copiarPagos = false, bool $copiarMarca = false): Tenant
     {
         $p = config("paises.$pais");
         $anterior = $this->ctx->get();
 
         try {
-            return DB::transaction(function () use ($empresa, $nombre, $pais, $p, $numMesas, $origen, $copiarCarta, $copiarPagos) {
+            return DB::transaction(function () use ($empresa, $nombre, $pais, $p, $numMesas, $origen, $copiarCarta, $copiarPagos, $copiarMarca) {
                 $config = ['iva' => $p['impuesto']['tasa']];
                 if ($origen && $copiarCarta) {
                     $config += array_intersect_key($origen->config ?? [], ['dietary_tags' => 1]);
@@ -59,6 +59,10 @@ class AltaLocalService
                     }
                 }
 
+                if ($origen && $copiarMarca) {
+                    $this->copiarMarca($origen, $local);
+                }
+
                 // Con el local en contexto, los modelos con BelongsToTenant autocompletan tenant_id.
                 $this->ctx->set($local);
 
@@ -76,6 +80,27 @@ class AltaLocalService
         } finally {
             $anterior ? $this->ctx->set($anterior) : $this->ctx->clear();
         }
+    }
+
+    /** Lo que es del negocio y no de la dirección: ni horario, ni contacto, ni wifi. */
+    private function copiarMarca(Tenant $origen, Tenant $local): void
+    {
+        $marca = array_intersect_key($origen->config['marca'] ?? [], array_flip([...Tenant::MARCA_IMAGENES, 'frase', 'instagram', 'web']));
+        foreach (Tenant::MARCA_IMAGENES as $tipo) {
+            if (isset($marca[$tipo])) {
+                $marca[$tipo] = $this->copiarArchivo($marca[$tipo], 'marca/'.$local->id);
+            }
+        }
+        $local->update(['config' => [...$local->config, 'marca' => array_filter($marca)]]);
+    }
+
+    /** Archivo propio: borrarlo en un local no lo quita del otro. Null si el original ya no existe. */
+    private function copiarArchivo(string $ruta, string $carpeta): ?string
+    {
+        $disco = Storage::disk('public');
+        $nueva = $carpeta.'/'.Str::random(40).'.'.pathinfo($ruta, PATHINFO_EXTENSION);
+
+        return $disco->exists($ruta) && $disco->copy($ruta, $nueva) ? $nueva : null;
     }
 
     /** Copia independiente: después, cada local cambia sus platos y precios por separado. */
@@ -105,10 +130,7 @@ class AltaLocalService
                 }
                 foreach ($item->imagenes as $imagen) {
                     $cambios = ['menu_item_id' => $copia->id];
-                    // Archivo propio: borrar la foto en un local no la quita del otro.
-                    if ($imagen->ruta && Storage::disk('public')->exists($imagen->ruta)) {
-                        $ruta = 'menu/'.$local->id.'/'.Str::random(40).'.'.pathinfo($imagen->ruta, PATHINFO_EXTENSION);
-                        Storage::disk('public')->copy($imagen->ruta, $ruta);
+                    if ($imagen->ruta && $ruta = $this->copiarArchivo($imagen->ruta, 'menu/'.$local->id)) {
                         $cambios += ['ruta' => $ruta, 'url' => Storage::disk('public')->url($ruta)];
                     }
                     $clonar($imagen, $cambios);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthSocialController;
+use App\Http\Controllers\Cliente\MesaController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
@@ -21,7 +22,7 @@ Route::get('/auth/{proveedor}/redirect', [AuthSocialController::class, 'redirect
 Route::get('/auth/{proveedor}/callback', [AuthSocialController::class, 'callback'])->name('social.callback');
 
 // Vista del cliente (móvil). El JS usa el token para llamar a /api/v1/m/{token}.
-Route::get('/m/{token}', fn (string $token) => view('cliente.app', ['token' => $token]))
+Route::get('/m/{token}', [MesaController::class, 'vista'])
     ->where('token', '[A-Za-z0-9\-]+');
 
 // Página de pago simulado (solo desarrollo / MP_SANDBOX / WEBPAY_SANDBOX).

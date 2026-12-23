@@ -40,6 +40,7 @@ class LocalController extends Controller
             'num_mesas' => ['required', 'integer', 'min:1', 'max:100'],
             'copiar_carta' => ['boolean'],
             'copiar_pagos' => ['boolean'],
+            'copiar_marca' => ['boolean'],
         ]);
 
         $actual = $this->ctx->get();
@@ -47,7 +48,7 @@ class LocalController extends Controller
         $pagos = $data['copiar_pagos'] ?? false;
         abort_if(($carta || $pagos) && $data['pais'] !== $actual->pais, 422, 'Los precios y las cuentas de cobro solo se pueden copiar entre locales del mismo país.');
 
-        $local = $this->alta->crear($request->attributes->get('usuario')->empresa, $data['nombre'], $data['pais'], (int) $data['num_mesas'], $actual, $carta, $pagos);
+        $local = $this->alta->crear($request->attributes->get('usuario')->empresa, $data['nombre'], $data['pais'], (int) $data['num_mesas'], $actual, $carta, $pagos, $data['copiar_marca'] ?? false);
 
         return response()->json(['local' => ['id' => $local->id, 'nombre' => $local->nombre]], 201);
     }
